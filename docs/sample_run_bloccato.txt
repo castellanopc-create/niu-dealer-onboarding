@@ -1,0 +1,34 @@
+=== 1 · PRECHECK ATECO ===
+**Esito precheck ATECO: NON IDONEO**
+- Azienda (da visura): Studio Contabile Adige S.a.s. (FITTIZIA)
+- Partita IVA (da visura): IT00000000003
+- Whitelist usata: PLACEHOLDER-2026-12 (ATECO 2025, policy=any_code)
+- Codici ATECO trovati: 69.20.01 (prevalente)
+- Nota: Nessun codice ATECO della visura è nella whitelist Business Scooter.
+- Accesso piattaforma Ecobonus: NO (non abilitare)
+
+=== 2 · RICHIESTA SITUAZIONE CREDITIZIA AD ABS ===
+Modalità: outbox
+A: credito@abs-partner.example.invalid
+Cc: risk.office@abs-partner.example.invalid
+Oggetto: [NIU-ABS-REQ-20261202-BE323E] Richiesta situazione creditizia – Studio Contabile Adige S.a.s. (FITTIZIA)
+Dati condivisi: ragione sociale, partita IVA, località
+
+salvata in outbox (nessun invio reale): /app/output/outbox/NIU-ABS-REQ-20261202-BE323E.eml
+
+=== 3 · SCHEDA DEALER ===
+/app/output/schede/IT00000000003.json
+Stato: IN ATTESA RISPOSTA ABS
+**Situazione creditizia (ABS): NEGATIVO**
+- Richiesta: 20261202-BE323E · risposta del Wed, 02 Dec 2026 23:23:07 +0000
+- Fido massimo: 0 € · Rating: D · Protesti/pregiudizievoli: SÌ
+- Note ABS: Pregiudizievole in corso (FITTIZIO)
+- Estrazione: template
+
+Scheda aggiornata: /app/output/schede/IT00000000003.json
+Stato: BLOCCATA – CREDITO NEGATIVO
+Scheda: /app/output/schede/IT00000000003.json
+Stato: BLOCCATA – CREDITO NEGATIVO
+
+Onboarding BLOCCATO: esito creditizio ABS negativo. Serve approvazione della direzione commerciale; per procedere comunque: --override-reason "<chi ha approvato e perché>".
+(exit code 4 = onboarding bloccato, come previsto)

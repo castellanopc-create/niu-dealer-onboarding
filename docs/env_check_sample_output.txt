@@ -1,12 +1,11 @@
 NIU dealer onboarding · environment check
 
-[OK  ] Python >= 3.10                   3.13.18
+[OK  ] Python >= 3.10                   3.12.16
 [OK  ] package anthropic                installed 2.16.0, pinned 2.16.0
 [OK  ] package pypdf                    installed 7.2.0, pinned 7.2.0
 [OK  ] package PyYAML                   installed 6.0.4, pinned 6.0.4
-[WARN] ANTHROPIC_API_KEY                not set → only --dry-run / --precheck-only will work
-[OK  ] ANTHROPIC_MODEL                  default claude-sonnet-5-5
-[OK  ] .env git-ignored                 yes
+[OK  ] ANTHROPIC_API_KEY                set (length 106, value hidden)
+[OK  ] ANTHROPIC_MODEL                  claude-sonnet-5-5
 [OK  ] EMAIL_MODE                       outbox → ABS requests saved as .eml, nothing is sent
 [OK  ] file config/abs_contacts.yaml    present
 [OK  ] file config/lark.yaml            present
@@ -18,5 +17,6 @@ NIU dealer onboarding · environment check
 [OK  ] whitelist parse                  5 codes, version PLACEHOLDER-2026-12, policy any_code
 [WARN] whitelist is official            PLACEHOLDER list — replace before real use
 [OK  ] precheck smoke test              sample visura → IDONEO
+[OK  ] API ping                         model claude-sonnet-5-5 answered
 
 RESULT: READY
