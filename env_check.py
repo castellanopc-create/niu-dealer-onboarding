@@ -52,7 +52,7 @@ def main() -> int:
         check("ANTHROPIC_API_KEY", None, "not set → only --dry-run / --precheck-only will work")
     else:
         check("ANTHROPIC_API_KEY", key.startswith("sk-ant-"), f"set (length {len(key)}, value hidden)")
-    check("ANTHROPIC_MODEL", True, os.environ.get("ANTHROPIC_MODEL", "default claude-sonnet-4-5"))
+    check("ANTHROPIC_MODEL", True, os.environ.get("ANTHROPIC_MODEL", "default claude-sonnet-5-5"))
     gi = ROOT / ".gitignore"
     if gi.exists():
         check(".env git-ignored", ".env" in gi.read_text().split(), "yes" if ".env" in gi.read_text().split() else "ADD .env TO .gitignore")
@@ -83,7 +83,7 @@ def main() -> int:
         try:
             import anthropic
             msg = anthropic.Anthropic().messages.create(
-                model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5"),
+                model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
                 max_tokens=5, messages=[{"role": "user", "content": "Rispondi solo: ok"}])
             check("API ping", True, f"model {msg.model} answered")
         except Exception as e:  # noqa: BLE001

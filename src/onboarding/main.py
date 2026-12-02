@@ -32,7 +32,7 @@ from onboarding import checklist as ck
 from onboarding.precheck import Status, run_precheck
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_MODEL = "claude-sonnet-4-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 OUT = ROOT / "output"
 CARDS = OUT / "schede"
 

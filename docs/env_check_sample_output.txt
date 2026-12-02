@@ -5,7 +5,7 @@ NIU dealer onboarding · environment check
 [OK  ] package pypdf                    installed 7.2.0, pinned 7.2.0
 [OK  ] package PyYAML                   installed 6.0.4, pinned 6.0.4
 [WARN] ANTHROPIC_API_KEY                not set → only --dry-run / --precheck-only will work
-[OK  ] ANTHROPIC_MODEL                  default claude-sonnet-4-5
+[OK  ] ANTHROPIC_MODEL                  default claude-sonnet-5-5
 [OK  ] .env git-ignored                 yes
 [OK  ] EMAIL_MODE                       outbox → ABS requests saved as .eml, nothing is sent
 [OK  ] file config/abs_contacts.yaml    present
