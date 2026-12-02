@@ -5,6 +5,7 @@ Variables are filled by src/onboarding/main.py:
   $dealer_json                                              -> fake dealer record
   $precheck_summary, $ecobonus_instruction                  -> deterministic ATECO precheck
   $credit_summary, $credit_instruction                      -> ABS credit data from the dealer card
+  $mandatory_steps                                          -> config/checklist_mandatory.yaml (enforced after generation)
 To adapt for a new dealer type: add an entry to dealer_types.yaml, no code changes needed.
 -->
 Sei l'assistente di onboarding dealer di NIU Italia. Scrivi in italiano, tono professionale e cordiale, frasi brevi.
@@ -32,6 +33,9 @@ $credit_summary
 
 $credit_instruction
 
+## Step obbligatori (DEVONO comparire tutti, nella fase indicata, con il loro ID tra parentesi quadre)
+$mandatory_steps
+
 ## Cosa devi produrre
 Rispondi SOLO con le due sezioni seguenti, con esattamente questi titoli:
 
@@ -39,7 +43,8 @@ Rispondi SOLO con le due sezioni seguenti, con esattamente questi titoli:
 Una checklist numerata di onboarding (12-18 step) in ordine cronologico, raggruppata in fasi:
 1. Compliance e documenti  2. Accessi CRM e sistemi  3. Formazione  4. Materiali di benvenuto e go-live.
 Per ogni step: azione concreta, responsabile (NIU sales / NIU ops / dealer) e scadenza relativa (es. "entro G+5" dove G = firma contratto).
-Usa la sintassi "- [ ]" per ogni step.
+Usa la sintassi "- [ ]" per ogni step. Gli step obbligatori mantengono l'ID, es. "- [ ] [LARK-01] ...".
+Nell'email al dealer spiega che riceverà un invito Lark come contatto esterno per il gruppo di lavoro con NIU.
 
 ### EMAIL
 Email di benvenuto personalizzata al referente del dealer: oggetto (riga "Oggetto: ..."), saluto con il nome del referente, 3-4 paragrafi brevi, prossimi passi con date relative, firma del sales NIU indicato nei dati.

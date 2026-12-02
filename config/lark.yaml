@@ -1,0 +1,11 @@
+# Richiesta creazione gruppo Lark per il dealer. !!! CONTATTI FITTIZI (.invalid) !!!
+# Scelta: il referente del dealer è un CONTATTO ESTERNO in un gruppo esterno,
+# non un utente del tenant NIU (niente accesso a documenti/chat interne).
+
+request_to: "lark-admin@niu-it.example.invalid"
+subject_prefix: "NIU-LARK-REQ"
+group_name_pattern: "NIU Dealer · {ragione_sociale_breve} · {citta}"
+group_type: "esterno"
+internal_members:            # sempre presenti nel gruppo, oltre al sales del dealer
+  - "Dealer Support Italia (NIU ops)"
+  - "After-sales Italia (NIU service)"

@@ -9,6 +9,8 @@ NIU dealer onboarding · environment check
 [OK  ] .env git-ignored                 yes
 [OK  ] EMAIL_MODE                       outbox → ABS requests saved as .eml, nothing is sent
 [OK  ] file config/abs_contacts.yaml    present
+[OK  ] file config/lark.yaml            present
+[OK  ] file config/checklist_mandatory.yaml present
 [OK  ] file config/ateco_whitelist.yaml present
 [OK  ] file prompts/onboarding_prompt.md present
 [OK  ] file prompts/dealer_types.yaml   present

@@ -28,6 +28,7 @@ from string import Template
 import yaml
 
 from onboarding import abs_credit as abs_
+from onboarding import checklist as ck
 from onboarding.precheck import Status, run_precheck
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,8 +38,8 @@ CARDS = OUT / "schede"
 
 ECOBONUS_INSTRUCTIONS = {
     Status.ELIGIBLE.value: (
-        "Istruzione Ecobonus: il dealer È idoneo Business Scooter. Includi nella fase 2 lo step "
-        "'Attivazione account piattaforma Ecobonus' e citalo nell'email come prossimo passo."
+        "Istruzione Ecobonus: il dealer È idoneo Business Scooter. Cita l'attivazione della piattaforma "
+        "Ecobonus nell'email come prossimo passo."
     ),
     Status.NOT_ELIGIBLE.value: (
         "Istruzione Ecobonus: il dealer NON è idoneo Business Scooter. NON includere l'accesso alla "
@@ -115,7 +116,7 @@ def call_ai(prompt: str, max_tokens: int = 3000) -> str:
     return "".join(block.text for block in msg.content if block.type == "text")
 
 
-def build_prompt(card: dict, template_path: Path, types_path: Path) -> str:
+def build_prompt(card: dict, template_path: Path, types_path: Path, mandatory: list[dict]) -> str:
     dealer = card["anagrafica"]
     types = yaml.safe_load(types_path.read_text(encoding="utf-8"))
     dtype = types.get(dealer["tipo_dealer"])
@@ -136,6 +137,7 @@ def build_prompt(card: dict, template_path: Path, types_path: Path) -> str:
         ecobonus_instruction=ECOBONUS_INSTRUCTIONS[card["precheck_ateco"]["esito"]],
         credit_summary=credit_md,
         credit_instruction=CREDIT_INSTRUCTIONS.get(esito, CREDIT_INSTRUCTIONS[None]) + "\n" + CREDIT_CONFIDENTIAL,
+        mandatory_steps=ck.steps_for_prompt(mandatory),
     )
 
 
@@ -251,13 +253,36 @@ def cmd_onboard(a) -> int:
                                                 "il": datetime.now().isoformat(timespec="seconds")})
         abs_.save_card(path, card)
 
-    prompt = build_prompt(card, a.template, a.dealer_types)
+    mandatory = ck.applicable_steps(a.mandatory_steps, card)
+    prompt = build_prompt(card, a.template, a.dealer_types, mandatory)
+
+    # Richiesta gruppo Lark (deterministica, una sola volta per dealer)
+    lark_cfg = yaml.safe_load(a.lark_config.read_text(encoding="utf-8"))
+    if (card.get("lark") or {}).get("stato") != "RICHIESTA INVIATA":
+        lmsg = ck.build_lark_request(dealer, lark_cfg, abs_.load_contacts(a.abs_contacts)["sender"])
+        print(f"Richiesta gruppo Lark → {lmsg['To']}\nOggetto: {lmsg['Subject']}")
+        if a.dry_run:
+            print("(dry-run: richiesta Lark non salvata)\n")
+        elif os.environ.get("EMAIL_MODE", "outbox") == "smtp" and not confirm("Inviare DAVVERO la richiesta Lark?", a.yes):
+            print("Richiesta Lark annullata.\n")
+        else:
+            esito = abs_.send(lmsg, OUT / "outbox")
+            print(esito + "\n")
+            card["lark"] = {"stato": "RICHIESTA INVIATA", "gruppo": ck.group_name(dealer, lark_cfg),
+                            "tipo": lark_cfg["group_type"], "esito_invio": esito,
+                            "inviata_il": datetime.now().isoformat(timespec="seconds")}
+            abs_.save_card(path, card)
+    else:
+        print(f"Gruppo Lark già richiesto: {card['lark']['gruppo']}\n")
+
     if a.dry_run:
         print("=== PROMPT (dry-run, nessuna chiamata API) ===\n" + prompt)
         return 0
 
     print("Generazione checklist ed email via API...")
-    ai_text = call_ai(prompt)
+    ai_text, added = ck.enforce_mandatory(call_ai(prompt), mandatory)
+    if added:
+        print(f"Attenzione: l'AI ha omesso gli step obbligatori {', '.join(added)} → aggiunti dal sistema.")
     OUT.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "_", dealer["ragione_sociale"].lower()).strip("_")[:50]
     out = OUT / f"{date.today().isoformat()}_{slug}.md"
@@ -271,8 +296,9 @@ def cmd_onboard(a) -> int:
         f"## Output AI\n\n{ai_text}\n",
         encoding="utf-8",
     )
+    card["step_obbligatori"] = {"previsti": [m["id"] for m in mandatory], "aggiunti_dal_sistema": added}
     card["stato_onboarding"] = "ONBOARDING GENERATO"
-    card["output"] = str(out.relative_to(ROOT))
+    card["output"] = f"output/{out.name}"
     abs_.save_card(path, card)
     print(f"Fatto: {out}")
     return 0
@@ -292,6 +318,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--abs-contacts", type=Path, default=ROOT / "config" / "abs_contacts.yaml")
     p.add_argument("--template", type=Path, default=ROOT / "prompts" / "onboarding_prompt.md")
     p.add_argument("--dealer-types", type=Path, default=ROOT / "prompts" / "dealer_types.yaml")
+    p.add_argument("--mandatory-steps", type=Path, default=ROOT / "config" / "checklist_mandatory.yaml")
+    p.add_argument("--lark-config", type=Path, default=ROOT / "config" / "lark.yaml")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("precheck", help="solo precheck ATECO")
@@ -315,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--dealer", required=True, type=Path)
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--override-reason", help="procedi nonostante credito negativo (tracciato in scheda)")
+    s.add_argument("--yes", action="store_true", help="conferma invio SMTP senza prompt")
     s.set_defaults(func=cmd_onboard)
 
     s = sub.add_parser("scheda", help="mostra la scheda dealer")

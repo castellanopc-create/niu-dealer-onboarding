@@ -1,0 +1,34 @@
+# Step OBBLIGATORI della checklist: decisi qui, non dall'AI.
+# Il prompt li impone con il loro ID; dopo la generazione il codice verifica che ogni ID
+# compaia nell'output e, se manca, lo aggiunge in coda ("aggiunti dal sistema").
+#
+# condizione: always | ecobonus (solo se precheck ATECO = IDONEO) | credit_ok (credito non negativo)
+
+steps:
+  - id: LARK-01
+    fase: "2. Accessi CRM e sistemi"
+    testo: "Inviare richiesta di creazione gruppo Lark esterno del dealer (template generato dal tool)"
+    responsabile: "NIU sales"
+    scadenza: "G+1"
+    condizione: always
+
+  - id: LARK-02
+    fase: "2. Accessi CRM e sistemi"
+    testo: "Registrare il referente del dealer su Lark come contatto esterno e aggiungerlo al gruppo"
+    responsabile: "NIU ops"
+    scadenza: "G+2"
+    condizione: always
+
+  - id: LARK-03
+    fase: "2. Accessi CRM e sistemi"
+    testo: "Il referente accetta l'invito Lark e conferma l'accesso al gruppo"
+    responsabile: "dealer"
+    scadenza: "G+3"
+    condizione: always
+
+  - id: ECO-01
+    fase: "2. Accessi CRM e sistemi"
+    testo: "Attivazione account piattaforma Ecobonus"
+    responsabile: "NIU ops"
+    scadenza: "G+5"
+    condizione: ecobonus

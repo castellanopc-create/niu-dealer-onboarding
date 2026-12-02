@@ -11,7 +11,7 @@ Tool locale (Docker) per l'onboarding dei nuovi dealer NIU in Italia. La **sched
 1. **Precheck ATECO.** Il sales carica la visura camerale e sa subito se l'azienda è compatibile con **Business Scooter**, e quindi se avrà accesso alla **piattaforma Ecobonus**.
 2. **Richiesta creditizia ad ABS.** Parte un'email ai contatti del partner finanziario ABS con ragione sociale, P.IVA e località, più un modulo di risposta strutturato.
 3. **Lettura della risposta ABS.** Esito, fido, rating e protesti vengono scritti nella scheda dealer.
-4. **Onboarding.** Con la scheda compilata, l'AI genera la checklist passo-passo e l'email di benvenuto in italiano.
+4. **Onboarding.** Con la scheda compilata, l'AI genera la checklist passo-passo e l'email di benvenuto in italiano. Nello stesso passaggio il tool prepara la **richiesta di creazione del gruppo Lark** per il dealer.
 
 > ⚠️ Tutti i dati nel repo (dealer, visure, contatti ABS, whitelist ATECO) sono **fittizi**. Di default **nessuna email viene inviata**: le richieste ad ABS finiscono in `output/outbox/` come file `.eml`. I documenti reali non devono mai entrare nel repo (`data/real/` è git-ignored).
 
@@ -22,6 +22,8 @@ Tool locale (Docker) per l'onboarding dei nuovi dealer NIU in Italia. La **sched
 | Idoneità Business Scooter / Ecobonus | codice (whitelist ATECO in YAML) | ripetibile, testabile, difendibile |
 | Esito creditizio | ABS, letto da un modulo fisso | è un dato del partner, non un'opinione |
 | Blocco onboarding se credito negativo | codice | serve approvazione umana tracciata (`--override-reason`) |
+| Step obbligatori (registrazione Lark, gruppo Lark, Ecobonus) | codice (`config/checklist_mandatory.yaml`) | se l'AI li omette, il sistema li aggiunge e lo registra nella scheda |
+| Richiesta creazione gruppo Lark | codice (`config/lark.yaml`) | nome gruppo e membri secondo convenzione, senza dati creditizi |
 | Testo di checklist ed email | AI | è il compito in cui l'AI dà valore |
 
 L'AI interviene sui dati ABS **solo come ripiego**, quando ABS risponde a testo libero anziché col modulo. In quel caso l'output dell'AI viene validato (esito ammesso solo tra 3 valori, fido in un intervallo plausibile) e la scheda resta in `DA VERIFICARE`. Il testo dell'email ABS è trattato come dato non affidabile: un'eventuale "istruzione" nascosta non può far approvare nulla.
@@ -40,6 +42,14 @@ Il match funziona per prefisso, fermandosi ai punti: `53.20` accetta `53.20.00` 
 
 `IN ATTESA RISPOSTA ABS` → `PRONTA PER ONBOARDING` / `DA VERIFICARE` / `BLOCCATA – CREDITO NEGATIVO` → `ONBOARDING GENERATO`
 
+### Lark
+
+- **LARK-01** (NIU sales, G+1): inviare la richiesta del gruppo. Il tool la genera in `output/outbox/NIU-LARK-REQ-<PIVA>.eml`, una sola volta per dealer.
+- **LARK-02** (NIU ops, G+2): registrare il referente del dealer come **contatto esterno** e aggiungerlo al gruppo.
+- **LARK-03** (dealer, G+3): il referente accetta l'invito.
+
+Scelta di progetto: il dealer entra in un gruppo **esterno**, non come utente del tenant NIU, così non vede chat e documenti interni. Lo step **ECO-01** (attivazione Ecobonus) compare solo se il precheck ATECO dà `IDONEO`.
+
 I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI ha l'istruzione di non citarli mai nell'email al dealer.
 
 ## Struttura
@@ -48,10 +58,13 @@ I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI h
 ├── src/onboarding/
 │   ├── precheck.py        # visura → codici ATECO → esito (no AI)
 │   ├── abs_credit.py      # email richiesta ABS, parsing risposta, scheda dealer
+│   ├── checklist.py       # step obbligatori + richiesta gruppo Lark (no AI)
 │   └── main.py            # CLI: precheck | start | abs-ingest | onboard | scheda
 ├── config/
 │   ├── ateco_whitelist.yaml       # PLACEHOLDER: sostituire con lista ufficiale NIU
-│   └── abs_contacts.yaml          # contatti ABS fittizi (.invalid)
+│   ├── abs_contacts.yaml          # contatti ABS fittizi (.invalid)
+│   ├── checklist_mandatory.yaml   # step obbligatori con ID e condizioni
+│   └── lark.yaml                  # convenzione gruppo Lark, membri interni, destinatario
 ├── prompts/
 │   ├── onboarding_prompt.md       # template riutilizzabile ($variabili documentate in testa)
 │   └── dealer_types.yaml          # profili dealer: aggiungi un tipo senza toccare codice
@@ -59,7 +72,7 @@ I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI h
 ├── data/fake_visure/*.pdf         # 4 visure fittizie
 ├── scripts/make_fake_visure.py    # rigenera le visure
 ├── scripts/make_fake_abs_reply.py # simula una risposta ABS (positivo|limiti|negativo|testo_libero)
-├── tests/                         # 19 test pytest (precheck + ABS)
+├── tests/                         # 24 test pytest (precheck, ABS, Lark, end-to-end con AI simulata)
 ├── env_check.py  docs/env_check_sample_output.txt
 ├── requirements.txt (pinnate)  requirements-dev.txt
 └── Dockerfile  .dockerignore  .env.example  .gitignore
@@ -107,6 +120,7 @@ Invio reale (solo fuori dall'esame, con contatti e accordi ABS reali): `EMAIL_MO
 - **Struttura checklist/email** → `prompts/onboarding_prompt.md`.
 - **Regole ATECO** → `config/ateco_whitelist.yaml`, anche per passare a `policy: primary_only`.
 - **Regole credito** → `CREDIT_INSTRUCTIONS` in `main.py`.
+- **Nuovo step obbligatorio** → nuova voce in `config/checklist_mandatory.yaml` (`condizione`: always | ecobonus | credit_ok).
 
 ## Sicurezza e dati
 
@@ -119,4 +133,4 @@ Invio reale (solo fuori dall'esame, con contatti e accordi ABS reali): `EMAIL_MO
 - **Whitelist ATECO e contatti ABS sono fittizi.** Prima dell'uso reale servono la lista ufficiale NIU, verificata su ATECO 2025, e un accordo con ABS su formato e trattamento dati. Per le ditte individuali, ragione sociale e P.IVA sono dati personali: va verificata la base giuridica GDPR con legal.
 - La lettura delle risposte funziona da file `.eml`. Il collegamento a una casella reale (IMAP/Graph) non è implementato.
 - Visure scansionate → `VERIFICA MANUALE` (niente OCR, niente esiti indovinati).
-- Il tool **non esegue** le azioni della checklist: niente creazione di utenze CRM, prenotazione della formazione o invio dell'email di benvenuto. Le pianifica e prepara i testi.
+- Il tool **non crea** il gruppo Lark e non registra il contatto esterno: prepara la richiesta per chi gestisce Lark. Lo stesso vale per utenze CRM, formazione ed email di benvenuto: il tool li pianifica e prepara i testi.
