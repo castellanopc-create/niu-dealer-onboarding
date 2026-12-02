@@ -4,6 +4,7 @@ Variables are filled by src/onboarding/main.py:
   $dealer_type_name, $dealer_type_focus, $training_modules  -> from prompts/dealer_types.yaml
   $dealer_json                                              -> fake dealer record
   $precheck_summary, $ecobonus_instruction                  -> deterministic ATECO precheck
+  $credit_summary, $credit_instruction                      -> ABS credit data from the dealer card
 To adapt for a new dealer type: add an entry to dealer_types.yaml, no code changes needed.
 -->
 Sei l'assistente di onboarding dealer di NIU Italia. Scrivi in italiano, tono professionale e cordiale, frasi brevi.
@@ -25,6 +26,11 @@ $dealer_json
 $precheck_summary
 
 $ecobonus_instruction
+
+## Situazione creditizia ABS (USO INTERNO — già valutata, NON modificarla)
+$credit_summary
+
+$credit_instruction
 
 ## Cosa devi produrre
 Rispondi SOLO con le due sezioni seguenti, con esattamente questi titoli:

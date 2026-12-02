@@ -12,6 +12,7 @@ COPY src/ src/
 COPY config/ config/
 COPY prompts/ prompts/
 COPY data/ data/
+COPY scripts/make_fake_abs_reply.py scripts/
 COPY env_check.py .
 
 # Run as non-root; the API key is NOT baked into the image — pass it at runtime with --env-file .env

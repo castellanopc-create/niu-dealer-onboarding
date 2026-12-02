@@ -1,15 +1,18 @@
 """NIU dealer onboarding tool.
 
-Step 0  ATECO precheck on the visura camerale (deterministic, no AI)
-Step 1  Build the prompt from the reusable template
-Step 2  Call the Anthropic API (key from ANTHROPIC_API_KEY env var only)
-Step 3  Write checklist + welcome email to output/<dealer>.md
+Flusso (ogni comando è idempotente e aggiorna la scheda dealer in output/schede/<PIVA>.json):
 
-Usage:
-  python -m onboarding.main --dealer data/fake_dealers/rapido_consegne.json \
-                            --visura data/fake_visure/visura_fake_idoneo.pdf
-  add --dry-run to print the prompt without calling the API.
-  add --precheck-only to run just step 0 (quick answer for the sales rep).
+  start       precheck ATECO sulla visura + crea scheda dealer + richiesta creditizia ad ABS
+  abs-ingest  legge la risposta ABS (.eml), la collega alla scheda e compila la parte credito
+  onboard     genera checklist + email di benvenuto via AI usando la scheda già compilata
+  precheck    solo precheck ATECO (risposta rapida per il sales)
+  scheda      mostra la scheda dealer
+
+Esempio:
+  python -m onboarding.main start --dealer data/fake_dealers/rapido_consegne.json \
+                                  --visura data/fake_visure/visura_fake_idoneo.pdf
+  python -m onboarding.main abs-ingest --reply data/fake_abs_replies/<file>.eml
+  python -m onboarding.main onboard --dealer data/fake_dealers/rapido_consegne.json
 """
 from __future__ import annotations
 
@@ -18,34 +21,53 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from string import Template
 
 import yaml
 
-from onboarding.precheck import PrecheckResult, Status, run_precheck
+from onboarding import abs_credit as abs_
+from onboarding.precheck import Status, run_precheck
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL = "claude-sonnet-4-5"
+OUT = ROOT / "output"
+CARDS = OUT / "schede"
 
 ECOBONUS_INSTRUCTIONS = {
-    Status.ELIGIBLE: (
+    Status.ELIGIBLE.value: (
         "Istruzione Ecobonus: il dealer È idoneo Business Scooter. Includi nella fase 2 lo step "
         "'Attivazione account piattaforma Ecobonus' e citalo nell'email come prossimo passo."
     ),
-    Status.NOT_ELIGIBLE: (
+    Status.NOT_ELIGIBLE.value: (
         "Istruzione Ecobonus: il dealer NON è idoneo Business Scooter. NON includere l'accesso alla "
         "piattaforma Ecobonus e NON menzionarlo nell'email."
     ),
-    Status.MANUAL_REVIEW: (
+    Status.MANUAL_REVIEW.value: (
         "Istruzione Ecobonus: idoneità DA VERIFICARE. Aggiungi come primo step della fase 1 "
         "'Verifica manuale codice ATECO (NIU sales)'. NON promettere l'accesso Ecobonus nell'email."
     ),
 }
 
+CREDIT_INSTRUCTIONS = {
+    "POSITIVO": "Istruzione credito: esito positivo. Nella fase 1 includi 'Configurazione condizioni di "
+                "pagamento standard entro il fido approvato (NIU ops)'.",
+    "POSITIVO CON LIMITI": "Istruzione credito: esito positivo con limiti. Nella fase 1 includi 'Approvazione "
+                           "condizioni di pagamento ridotte da parte del credit manager NIU' PRIMA dell'apertura "
+                           "dell'account ordini.",
+    None: "Istruzione credito: verifica ABS non completata. Il primo step della fase 1 deve essere "
+          "'Completare verifica creditizia ABS (NIU sales)'; nessun ordine prima del completamento.",
+}
+CREDIT_CONFIDENTIAL = ("I dati creditizi sono INTERNI: non menzionare mai al dealer esito, fido, rating o "
+                       "protesti, né nell'email né in step assegnati al dealer.")
+
+
+# ---------------- helpers ----------------
 
 def load_dealer(path: Path) -> dict:
+    if not path.exists():
+        sys.exit(f"Errore: file non trovato: {path}")
     dealer = json.loads(path.read_text(encoding="utf-8"))
     missing = [k for k in ("ragione_sociale", "partita_iva", "tipo_dealer", "referente", "sales_niu") if k not in dealer]
     if missing:
@@ -53,36 +75,37 @@ def load_dealer(path: Path) -> dict:
     return dealer
 
 
-def build_prompt(dealer: dict, precheck: PrecheckResult, template_path: Path, types_path: Path) -> str:
-    types = yaml.safe_load(types_path.read_text(encoding="utf-8"))
-    dtype = types.get(dealer["tipo_dealer"])
-    if not dtype:
-        sys.exit(f"Errore: tipo_dealer '{dealer['tipo_dealer']}' non presente in {types_path}. "
-                 f"Disponibili: {', '.join(types)}")
-    raw = template_path.read_text(encoding="utf-8")
-    raw = re.sub(r"<!--.*?-->\s*", "", raw, flags=re.DOTALL)  # strip maintainer comments
-    return Template(raw).substitute(
-        dealer_type_name=dtype["name"],
-        dealer_type_focus="\n".join(f"- {f}" for f in dtype["focus"]),
-        training_modules="\n".join(f"- {t}" for t in dtype["training"]),
-        dealer_json=json.dumps({k: v for k, v in dealer.items() if not k.startswith("_")}, ensure_ascii=False, indent=2),
-        precheck_summary=precheck.summary_markdown(),
-        ecobonus_instruction=ECOBONUS_INSTRUCTIONS[precheck.status],
-    )
+def load_card(vat: str) -> tuple[Path, dict]:
+    path = abs_.card_path(CARDS, vat)
+    if not path.exists():
+        sys.exit(f"Errore: nessuna scheda per {vat}. Esegui prima il comando 'start'.")
+    return path, json.loads(path.read_text(encoding="utf-8"))
 
 
-def call_ai(prompt: str) -> str:
+def update_onboarding_state(card: dict) -> None:
+    credit = (card.get("abs") or {}).get("credito")
+    if not credit:
+        card["stato_onboarding"] = "IN ATTESA RISPOSTA ABS"
+    elif credit.get("esito") == "NEGATIVO":
+        card["stato_onboarding"] = "BLOCCATA – CREDITO NEGATIVO"
+    elif credit.get("da_verificare"):
+        card["stato_onboarding"] = "DA VERIFICARE – dati ABS incompleti o estratti da AI"
+    else:
+        card["stato_onboarding"] = "PRONTA PER ONBOARDING"
+
+
+def call_ai(prompt: str, max_tokens: int = 3000) -> str:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         sys.exit("Errore: ANTHROPIC_API_KEY non impostata. Copia .env.example in .env e passala al container "
                  "(docker run --env-file .env ...). La chiave non va mai scritta nel codice.")
-    import anthropic  # imported here so --dry-run/--precheck-only work without network
+    import anthropic  # lazy import: precheck/dry-run work offline
 
     client = anthropic.Anthropic(api_key=api_key)
     try:
         msg = client.messages.create(
             model=os.environ.get("ANTHROPIC_MODEL", DEFAULT_MODEL),
-            max_tokens=3000,
+            max_tokens=max_tokens,
             messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError:
@@ -92,57 +115,214 @@ def call_ai(prompt: str) -> str:
     return "".join(block.text for block in msg.content if block.type == "text")
 
 
-def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="NIU dealer onboarding: precheck ATECO + checklist + email")
-    p.add_argument("--dealer", type=Path, help="JSON dealer (dati fittizi); facoltativo con --precheck-only")
-    p.add_argument("--visura", required=True, type=Path, help="Visura camerale PDF (o .txt)")
-    p.add_argument("--whitelist", type=Path, default=ROOT / "config" / "ateco_whitelist.yaml")
-    p.add_argument("--template", type=Path, default=ROOT / "prompts" / "onboarding_prompt.md")
-    p.add_argument("--dealer-types", type=Path, default=ROOT / "prompts" / "dealer_types.yaml")
-    p.add_argument("--out-dir", type=Path, default=ROOT / "output")
-    p.add_argument("--precheck-only", action="store_true", help="Esegue solo il precheck ATECO")
-    p.add_argument("--dry-run", action="store_true", help="Stampa il prompt senza chiamare l'API")
-    args = p.parse_args(argv)
+def build_prompt(card: dict, template_path: Path, types_path: Path) -> str:
+    dealer = card["anagrafica"]
+    types = yaml.safe_load(types_path.read_text(encoding="utf-8"))
+    dtype = types.get(dealer["tipo_dealer"])
+    if not dtype:
+        sys.exit(f"Errore: tipo_dealer '{dealer['tipo_dealer']}' non presente in {types_path}. "
+                 f"Disponibili: {', '.join(types)}")
+    credit = (card.get("abs") or {}).get("credito")
+    credit_md = abs_.credit_from_dict(credit).summary_markdown() if credit else "Verifica ABS non ancora ricevuta."
+    esito = credit.get("esito") if credit and not credit.get("da_verificare") else None
+    raw = template_path.read_text(encoding="utf-8")
+    raw = re.sub(r"<!--.*?-->\s*", "", raw, flags=re.DOTALL)  # strip maintainer comments
+    return Template(raw).substitute(
+        dealer_type_name=dtype["name"],
+        dealer_type_focus="\n".join(f"- {f}" for f in dtype["focus"]),
+        training_modules="\n".join(f"- {t}" for t in dtype["training"]),
+        dealer_json=json.dumps(dealer, ensure_ascii=False, indent=2),
+        precheck_summary=card["precheck_ateco"]["riepilogo_md"],
+        ecobonus_instruction=ECOBONUS_INSTRUCTIONS[card["precheck_ateco"]["esito"]],
+        credit_summary=credit_md,
+        credit_instruction=CREDIT_INSTRUCTIONS.get(esito, CREDIT_INSTRUCTIONS[None]) + "\n" + CREDIT_CONFIDENTIAL,
+    )
 
-    if not args.dealer and not args.precheck_only:
-        p.error("--dealer è obbligatorio (tranne con --precheck-only)")
-    for f in (args.dealer, args.visura):
-        if f and not f.exists():
-            sys.exit(f"Errore: file non trovato: {f}")
 
-    dealer = load_dealer(args.dealer) if args.dealer else None
+def confirm(question: str, assume_yes: bool) -> bool:
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        print("Nessun terminale interattivo: usa --yes per confermare esplicitamente.")
+        return False
+    return input(f"{question} [s/N] ").strip().lower() in {"s", "si", "sì", "y", "yes"}
 
-    # Step 0 — precheck (central gate)
-    precheck = run_precheck(args.visura, args.whitelist,
-                            expected_vat=dealer["partita_iva"] if dealer else None)
-    print("=== STEP 0 · PRECHECK ATECO ===")
-    print(precheck.summary_markdown(), "\n")
-    if args.precheck_only:
-        return {Status.ELIGIBLE: 0, Status.NOT_ELIGIBLE: 2, Status.MANUAL_REVIEW: 3}[precheck.status]
 
-    # Step 1 — prompt
-    prompt = build_prompt(dealer, precheck, args.template, args.dealer_types)
-    if args.dry_run:
-        print("=== PROMPT (dry-run, nessuna chiamata API) ===")
-        print(prompt)
+# ---------------- commands ----------------
+
+def cmd_precheck(a) -> int:
+    dealer = load_dealer(a.dealer) if a.dealer else None
+    r = run_precheck(a.visura, a.whitelist, expected_vat=dealer["partita_iva"] if dealer else None)
+    print(r.summary_markdown())
+    return {Status.ELIGIBLE: 0, Status.NOT_ELIGIBLE: 2, Status.MANUAL_REVIEW: 3}[r.status]
+
+
+def cmd_start(a) -> int:
+    dealer = {k: v for k, v in load_dealer(a.dealer).items() if not k.startswith("_")}
+    if not a.visura.exists():
+        sys.exit(f"Errore: file non trovato: {a.visura}")
+
+    # 1) precheck ATECO
+    r = run_precheck(a.visura, a.whitelist, expected_vat=dealer["partita_iva"])
+    print("=== 1 · PRECHECK ATECO ===\n" + r.summary_markdown() + "\n")
+
+    path = abs_.card_path(CARDS, dealer["partita_iva"])
+    card = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"_note": "DATI FITTIZI - SOLO TEST"}
+    card["anagrafica"] = dealer
+    card["visura"] = {
+        "file": a.visura.name,
+        "denominazione": r.company_name,
+        "partita_iva": r.vat_number,
+        "codici_ateco": [{"codice": c.code, "importanza": c.role} for c in r.codes_found],
+    }
+    card["precheck_ateco"] = {
+        "esito": r.status.value,
+        "accesso_ecobonus": r.ecobonus_access,
+        "note": r.reasons,
+        "whitelist": r.whitelist_version,
+        "riepilogo_md": r.summary_markdown(),
+    }
+
+    # 2) richiesta ABS (una sola richiesta aperta per dealer, salvo --resend)
+    abs_state = card.get("abs") or {}
+    if abs_state.get("request_id") and not a.resend:
+        print(f"=== 2 · ABS: richiesta già inviata ({abs_state['request_id']}, stato {abs_state.get('stato')}). "
+              "Usa --resend per inviarne una nuova. ===")
+    else:
+        contacts = abs_.load_contacts(a.abs_contacts)
+        rid = abs_.request_id_for(dealer["partita_iva"])
+        msg = abs_.build_request(dealer, contacts, rid)
+        mode = os.environ.get("EMAIL_MODE", "outbox")
+        print("=== 2 · RICHIESTA SITUAZIONE CREDITIZIA AD ABS ===")
+        print(f"Modalità: {mode}\nA: {msg['To']}\nCc: {msg.get('Cc', '-')}\nOggetto: {msg['Subject']}")
+        print("Dati condivisi: ragione sociale, partita IVA, località\n")
+        if mode == "smtp" and not confirm("Inviare DAVVERO questa email ad ABS?", a.yes):
+            print("Invio annullato. Scheda salvata senza richiesta ABS.")
+            abs_state = {}
+        else:
+            esito_invio = abs_.send(msg, OUT / "outbox", mode)
+            print(esito_invio)
+            abs_state = {"request_id": rid, "stato": "RICHIESTA INVIATA",
+                         "inviata_il": datetime.now().isoformat(timespec="seconds"),
+                         "esito_invio": esito_invio, "credito": None}
+    card["abs"] = abs_state
+    update_onboarding_state(card)
+    abs_.save_card(path, card)
+    print(f"\n=== 3 · SCHEDA DEALER ===\n{path}\nStato: {card['stato_onboarding']}")
+    return 0
+
+
+def cmd_abs_ingest(a) -> int:
+    contacts = abs_.load_contacts(a.abs_contacts)
+    ai = None if a.no_ai else (lambda p: call_ai(p, max_tokens=500)) if os.environ.get("ANTHROPIC_API_KEY") else None
+    info = abs_.parse_reply(a.reply, contacts["subject_prefix"], ai_call=ai)
+    card_file = abs_.find_card_by_request(CARDS, info.request_id)
+    if not card_file:
+        sys.exit(f"Errore: nessuna scheda con richiesta {info.request_id}. Risposta non collegata (nessuna modifica).")
+    card = json.loads(card_file.read_text(encoding="utf-8"))
+
+    # Il testo della risposta cita una P.IVA diversa? -> segnala, non fidarsi
+    _, text, _ = abs_.read_eml(a.reply)
+    vats = {re.sub(r"\D", "", v) for v in re.findall(r"\b(?:IT)?\s?\d{11}\b", text)}
+    own = re.sub(r"\D", "", card["anagrafica"]["partita_iva"])
+    if vats and own not in vats:
+        info.da_verificare.append("P.IVA citata nella risposta diversa da quella del dealer")
+
+    if info.esito is None and ai is None:
+        info.da_verificare.append("risposta non nel formato concordato e AI non disponibile")
+    card["abs"].update(stato="RISPOSTA RICEVUTA", credito=abs_.credit_to_dict(info))
+    update_onboarding_state(card)
+    abs_.save_card(card_file, card)
+    print(info.summary_markdown())
+    print(f"\nScheda aggiornata: {card_file}\nStato: {card['stato_onboarding']}")
+    return 0
+
+
+def cmd_onboard(a) -> int:
+    dealer = load_dealer(a.dealer)
+    path, card = load_card(dealer["partita_iva"])
+    print(f"Scheda: {path}\nStato: {card['stato_onboarding']}\n")
+    if card["stato_onboarding"].startswith("BLOCCATA") and not a.override_reason:
+        print("Onboarding BLOCCATO: esito creditizio ABS negativo. Serve approvazione della direzione "
+              "commerciale; per procedere comunque: --override-reason \"<chi ha approvato e perché>\".")
+        return 4
+    if a.override_reason:
+        card.setdefault("override", []).append({"motivo": a.override_reason,
+                                                "il": datetime.now().isoformat(timespec="seconds")})
+        abs_.save_card(path, card)
+
+    prompt = build_prompt(card, a.template, a.dealer_types)
+    if a.dry_run:
+        print("=== PROMPT (dry-run, nessuna chiamata API) ===\n" + prompt)
         return 0
 
-    # Step 2 — AI
-    print("=== STEP 2 · Generazione checklist ed email via API ===")
+    print("Generazione checklist ed email via API...")
     ai_text = call_ai(prompt)
-
-    # Step 3 — output (precheck block is written by code, not by the model)
-    args.out_dir.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "_", dealer["ragione_sociale"].lower()).strip("_")[:50]
-    out = args.out_dir / f"{date.today().isoformat()}_{slug}.md"
+    out = OUT / f"{date.today().isoformat()}_{slug}.md"
+    credit = card["abs"].get("credito")
     out.write_text(
-        f"# Onboarding · {dealer['ragione_sociale']}\n\n> DATI FITTIZI - SOLO TEST\n\n"
-        f"## Precheck ATECO (deterministico)\n\n{precheck.summary_markdown()}\n\n"
+        f"# Onboarding · {dealer['ragione_sociale']}\n\n> DATI FITTIZI - SOLO TEST · Stato scheda: "
+        f"{card['stato_onboarding']}\n\n"
+        f"## Precheck ATECO (deterministico)\n\n{card['precheck_ateco']['riepilogo_md']}\n\n"
+        f"## Situazione creditizia ABS (USO INTERNO)\n\n"
+        f"{abs_.credit_from_dict(credit).summary_markdown() if credit else 'In attesa di risposta ABS.'}\n\n"
         f"## Output AI\n\n{ai_text}\n",
         encoding="utf-8",
     )
+    card["stato_onboarding"] = "ONBOARDING GENERATO"
+    card["output"] = str(out.relative_to(ROOT))
+    abs_.save_card(path, card)
     print(f"Fatto: {out}")
     return 0
+
+
+def cmd_scheda(a) -> int:
+    path, card = load_card(a.piva)
+    print(json.dumps({k: v for k, v in card.items() if k != "precheck_ateco"} |
+                     {"precheck_ateco": {k: v for k, v in card["precheck_ateco"].items() if k != "riepilogo_md"}},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="NIU dealer onboarding")
+    p.add_argument("--whitelist", type=Path, default=ROOT / "config" / "ateco_whitelist.yaml")
+    p.add_argument("--abs-contacts", type=Path, default=ROOT / "config" / "abs_contacts.yaml")
+    p.add_argument("--template", type=Path, default=ROOT / "prompts" / "onboarding_prompt.md")
+    p.add_argument("--dealer-types", type=Path, default=ROOT / "prompts" / "dealer_types.yaml")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("precheck", help="solo precheck ATECO")
+    s.add_argument("--visura", required=True, type=Path)
+    s.add_argument("--dealer", type=Path)
+    s.set_defaults(func=cmd_precheck)
+
+    s = sub.add_parser("start", help="precheck + scheda + richiesta ABS")
+    s.add_argument("--dealer", required=True, type=Path)
+    s.add_argument("--visura", required=True, type=Path)
+    s.add_argument("--resend", action="store_true", help="invia una nuova richiesta ABS")
+    s.add_argument("--yes", action="store_true", help="conferma invio SMTP senza prompt")
+    s.set_defaults(func=cmd_start)
+
+    s = sub.add_parser("abs-ingest", help="importa la risposta ABS (.eml) nella scheda")
+    s.add_argument("--reply", required=True, type=Path)
+    s.add_argument("--no-ai", action="store_true", help="non usare l'AI come fallback di estrazione")
+    s.set_defaults(func=cmd_abs_ingest)
+
+    s = sub.add_parser("onboard", help="genera checklist + email dalla scheda")
+    s.add_argument("--dealer", required=True, type=Path)
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--override-reason", help="procedi nonostante credito negativo (tracciato in scheda)")
+    s.set_defaults(func=cmd_onboard)
+
+    s = sub.add_parser("scheda", help="mostra la scheda dealer")
+    s.add_argument("--piva", required=True)
+    s.set_defaults(func=cmd_scheda)
+
+    a = p.parse_args(argv)
+    return a.func(a)
 
 
 if __name__ == "__main__":

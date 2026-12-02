@@ -59,7 +59,13 @@ def main() -> int:
     if (ROOT / ".env").exists() and Path("/.dockerenv").exists():
         check(".env not baked in image", False, ".env found inside the container — check .dockerignore")
 
-    for rel in ("config/ateco_whitelist.yaml", "prompts/onboarding_prompt.md", "prompts/dealer_types.yaml"):
+    mode = os.environ.get("EMAIL_MODE", "outbox")
+    if mode == "smtp":
+        smtp_ok = all(os.environ.get(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"))
+        check("EMAIL_MODE", smtp_ok, "smtp (REAL emails to ABS!)" + ("" if smtp_ok else " — SMTP_* vars missing"))
+    else:
+        check("EMAIL_MODE", mode == "outbox", f"{mode} → ABS requests saved as .eml, nothing is sent")
+    for rel in ("config/abs_contacts.yaml", "config/ateco_whitelist.yaml", "prompts/onboarding_prompt.md", "prompts/dealer_types.yaml"):
         check(f"file {rel}", (ROOT / rel).exists(), "present" if (ROOT / rel).exists() else "missing")
 
     try:

@@ -1,0 +1,15 @@
+# Contatti del partner finanziario ABS per la richiesta di situazione creditizia.
+# !!! FITTIZI — dominio .invalid, nessuna email può essere consegnata davvero !!!
+# Prima dell'uso reale: contatti ufficiali ABS + accordo sul trattamento dati
+# (le ditte individuali contengono dati personali → base giuridica GDPR da verificare con legal).
+
+sender:
+  name: "NIU Italia · Dealer Onboarding (TEST)"
+  email: "onboarding-test@example.invalid"
+
+to:
+  - "credito@abs-partner.example.invalid"
+cc:
+  - "risk.office@abs-partner.example.invalid"
+
+subject_prefix: "NIU-ABS-REQ"

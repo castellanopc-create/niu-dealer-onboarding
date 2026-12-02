@@ -1,95 +1,122 @@
-# NIU Dealer Onboarding · Precheck ATECO + Checklist + Email
+# NIU Dealer Onboarding · Precheck ATECO + Credito ABS + Checklist + Email
 
-Tool locale (Docker) per l'onboarding dei nuovi dealer NIU in Italia.
+Tool locale (Docker) per l'onboarding dei nuovi dealer NIU in Italia. La **scheda dealer** si compila prima di iniziare l'onboarding:
 
-1. **Step 0 – Precheck ATECO (pezzo centrale).** Il sales carica la visura camerale del dealer; il tool estrae i codici ATECO e dice subito se l'azienda è compatibile con **Business Scooter** e quindi se può avere accesso alla **piattaforma Ecobonus**.
-2. **Step 1-3 – Onboarding.** Con l'esito del precheck, genera via API AI una checklist di onboarding passo-passo e un'email di benvenuto personalizzata in italiano.
+```
+ start ───────────────────────────────┐        abs-ingest                 onboard
+ visura PDF ─► precheck ATECO ─► scheda dealer ◄─ risposta ABS (.eml) ─► checklist + email (AI)
+ dealer JSON ─► richiesta credito ─► ABS            (ore/giorni dopo)
+```
 
-> ⚠️ Tutti i dati nel repo (dealer, visure, whitelist ATECO) sono **fittizi**. Il repo è una copia di prova: i documenti reali non devono mai entrarci (`data/real/` è git-ignored).
+1. **Precheck ATECO.** Il sales carica la visura camerale e sa subito se l'azienda è compatibile con **Business Scooter**, e quindi se avrà accesso alla **piattaforma Ecobonus**.
+2. **Richiesta creditizia ad ABS.** Parte un'email ai contatti del partner finanziario ABS con ragione sociale, P.IVA e località, più un modulo di risposta strutturato.
+3. **Lettura della risposta ABS.** Esito, fido, rating e protesti vengono scritti nella scheda dealer.
+4. **Onboarding.** Con la scheda compilata, l'AI genera la checklist passo-passo e l'email di benvenuto in italiano.
 
-## Perché l'idoneità NON la decide l'AI
+> ⚠️ Tutti i dati nel repo (dealer, visure, contatti ABS, whitelist ATECO) sono **fittizi**. Di default **nessuna email viene inviata**: le richieste ad ABS finiscono in `output/outbox/` come file `.eml`. I documenti reali non devono mai entrare nel repo (`data/real/` è git-ignored).
 
-Il precheck è **deterministico**: confronto tra i codici ATECO letti dalla visura e una whitelist versionata (`config/ateco_whitelist.yaml`). L'AI riceve l'esito già deciso e ha l'istruzione di non modificarlo; inoltre il blocco "Precheck" nel file finale è scritto dal codice, non dal modello. Così l'esito è ripetibile, testato e verificabile in caso di contestazione.
+## Principio: il codice decide, l'AI scrive
+
+| Decisione | Chi la prende | Perché |
+|---|---|---|
+| Idoneità Business Scooter / Ecobonus | codice (whitelist ATECO in YAML) | ripetibile, testabile, difendibile |
+| Esito creditizio | ABS, letto da un modulo fisso | è un dato del partner, non un'opinione |
+| Blocco onboarding se credito negativo | codice | serve approvazione umana tracciata (`--override-reason`) |
+| Testo di checklist ed email | AI | è il compito in cui l'AI dà valore |
+
+L'AI interviene sui dati ABS **solo come ripiego**, quando ABS risponde a testo libero anziché col modulo. In quel caso l'output dell'AI viene validato (esito ammesso solo tra 3 valori, fido in un intervallo plausibile) e la scheda resta in `DA VERIFICARE`. Il testo dell'email ABS è trattato come dato non affidabile: un'eventuale "istruzione" nascosta non può far approvare nulla.
+
+### Esiti del precheck ATECO
 
 | Esito | Quando | Ecobonus |
 |---|---|---|
-| `IDONEO` | almeno un codice ATECO (prevalente **o** secondario) è in whitelist | sì (se solo secondario → avviso al sales) |
+| `IDONEO` | almeno un codice (prevalente **o** secondario) in whitelist | sì; se il match è solo su un'attività secondaria, l'esito porta un avviso al sales |
 | `NON IDONEO` | nessun codice in whitelist | no |
-| `VERIFICA MANUALE` | nessun codice leggibile (es. PDF scansionato) **oppure** P.IVA della visura ≠ P.IVA del dealer | no, finché un umano non verifica |
+| `VERIFICA MANUALE` | nessun codice leggibile, oppure P.IVA della visura ≠ P.IVA del dealer | no |
 
-Il match è per prefisso a confine di punto: `53.20` in whitelist accetta `53.20.00`, non `53.21.00`. La policy (`any_code` / `primary_only`) si cambia nel YAML senza toccare il codice.
+Il match funziona per prefisso, fermandosi ai punti: `53.20` accetta `53.20.00` ma non `53.21.00`.
+
+### Stati della scheda dealer
+
+`IN ATTESA RISPOSTA ABS` → `PRONTA PER ONBOARDING` / `DA VERIFICARE` / `BLOCCATA – CREDITO NEGATIVO` → `ONBOARDING GENERATO`
+
+I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI ha l'istruzione di non citarli mai nell'email al dealer.
 
 ## Struttura
 
 ```
 ├── src/onboarding/
-│   ├── precheck.py        # parsing visura + match whitelist (no AI)
-│   └── main.py            # CLI: precheck → prompt → API → output/
-├── config/ateco_whitelist.yaml    # PLACEHOLDER: sostituire con lista ufficiale NIU
+│   ├── precheck.py        # visura → codici ATECO → esito (no AI)
+│   ├── abs_credit.py      # email richiesta ABS, parsing risposta, scheda dealer
+│   └── main.py            # CLI: precheck | start | abs-ingest | onboard | scheda
+├── config/
+│   ├── ateco_whitelist.yaml       # PLACEHOLDER: sostituire con lista ufficiale NIU
+│   └── abs_contacts.yaml          # contatti ABS fittizi (.invalid)
 ├── prompts/
-│   ├── onboarding_prompt.md       # template riutilizzabile ($variabili)
+│   ├── onboarding_prompt.md       # template riutilizzabile ($variabili documentate in testa)
 │   └── dealer_types.yaml          # profili dealer: aggiungi un tipo senza toccare codice
 ├── data/fake_dealers/*.json       # 3 dealer fittizi
-├── data/fake_visure/*.pdf         # 4 visure fittizie (idoneo, secondaria, non idoneo, illeggibile)
-├── scripts/make_fake_visure.py    # rigenera le visure fittizie
-├── tests/test_precheck.py         # 12 test pytest
-├── env_check.py                   # controllo ambiente
-├── docs/env_check_sample_output.txt
-├── requirements.txt               # dipendenze runtime pinnate (==)
-├── requirements-dev.txt           # + pytest, reportlab
-├── Dockerfile  .dockerignore  .env.example  .gitignore
+├── data/fake_visure/*.pdf         # 4 visure fittizie
+├── scripts/make_fake_visure.py    # rigenera le visure
+├── scripts/make_fake_abs_reply.py # simula una risposta ABS (positivo|limiti|negativo|testo_libero)
+├── tests/                         # 19 test pytest (precheck + ABS)
+├── env_check.py  docs/env_check_sample_output.txt
+├── requirements.txt (pinnate)  requirements-dev.txt
+└── Dockerfile  .dockerignore  .env.example  .gitignore
 ```
 
 ## Setup
 
 ```bash
-cp .env.example .env          # inserisci ANTHROPIC_API_KEY (mai nel codice, mai committata)
+cp .env.example .env     # ANTHROPIC_API_KEY qui; .env è git-ignored e non entra nell'immagine
 docker build -t niu-onboarding .
 docker run --rm --env-file .env --entrypoint python niu-onboarding env_check.py --ping
 ```
 
-Senza Docker:
+Senza Docker: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt && export PYTHONPATH=src && pytest -q`
+
+## Uso (demo completa con dati fittizi)
+
+Montare sempre `output/`, che contiene schede, outbox e report:
+
 ```bash
-python -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
-export PYTHONPATH=src && set -a && . ./.env && set +a
-python env_check.py && pytest -q
+alias niu='docker run --rm -it --env-file .env -v "$PWD/output:/app/output" -v "$PWD/data:/app/data" niu-onboarding'
+
+# 0. risposta rapida al sales (exit 0 idoneo · 2 non idoneo · 3 verifica manuale)
+niu precheck --visura data/fake_visure/visura_fake_idoneo.pdf
+
+# 1. precheck + scheda + richiesta ad ABS (finisce in output/outbox/)
+niu start --dealer data/fake_dealers/rapido_consegne.json --visura data/fake_visure/visura_fake_idoneo.pdf
+
+# 2. simula la risposta di ABS e importala nella scheda
+docker run --rm -v "$PWD/output:/app/output" -v "$PWD/data:/app/data" --entrypoint python niu-onboarding \
+  scripts/make_fake_abs_reply.py --request output/outbox/NIU-ABS-REQ-<id>.eml --scenario positivo
+niu abs-ingest --reply data/fake_abs_replies/reply_positivo_NIU-ABS-REQ-<id>.eml
+
+# 3. checklist + email (aggiungi --dry-run per vedere il prompt senza chiamare l'API)
+niu onboard --dealer data/fake_dealers/rapido_consegne.json
+
+niu scheda --piva IT00000000001
 ```
 
-## Uso
-
-**Solo precheck** (risposta rapida per il sales; exit code 0 = idoneo, 2 = non idoneo, 3 = verifica manuale):
-```bash
-docker run --rm niu-onboarding --precheck-only \
-  --visura data/fake_visure/visura_fake_idoneo.pdf
-```
-
-**Onboarding completo** (precheck + checklist + email):
-```bash
-docker run --rm --env-file .env -v "$PWD/output:/app/output" niu-onboarding \
-  --dealer data/fake_dealers/rapido_consegne.json \
-  --visura data/fake_visure/visura_fake_idoneo.pdf
-```
-Il risultato è in `output/AAAA-MM-GG_<dealer>.md`.
-
-**Dry-run** (mostra il prompt, nessuna chiamata API, nessuna chiave necessaria): aggiungere `--dry-run`.
-
-Per una visura nuova (fittizia) montarla nel container: `-v "$PWD/miei_test:/app/miei_test"`.
+Invio reale (solo fuori dall'esame, con contatti e accordi ABS reali): `EMAIL_MODE=smtp` più le variabili `SMTP_*` in `.env`. Prima di ogni invio il tool mostra destinatari e dati condivisi e chiede conferma.
 
 ## Adattare il template
 
-- **Nuovo tipo di dealer** → aggiungere una voce in `prompts/dealer_types.yaml` (`name`, `focus`, `training`) e usarne la chiave in `tipo_dealer` del JSON.
-- **Struttura checklist/email** → modificare `prompts/onboarding_prompt.md`; le variabili disponibili sono documentate in testa al file.
-- **Regole di idoneità** → solo `config/ateco_whitelist.yaml`.
+- **Nuovo tipo di dealer** → nuova voce in `prompts/dealer_types.yaml`.
+- **Struttura checklist/email** → `prompts/onboarding_prompt.md`.
+- **Regole ATECO** → `config/ateco_whitelist.yaml`, anche per passare a `policy: primary_only`.
+- **Regole credito** → `CREDIT_INSTRUCTIONS` in `main.py`.
 
-## Sicurezza
+## Sicurezza e dati
 
-- Chiave API letta solo da `ANTHROPIC_API_KEY`; `.env` è in `.gitignore` e `.dockerignore`, mai copiata nell'immagine; `env_check.py` mostra solo la lunghezza.
-- Gli errori API vengono riportati senza echo di header/chiave.
+- Chiave API e credenziali SMTP solo da variabili d'ambiente; mai nel codice, nell'immagine o nei log.
+- Verso ABS escono solo ragione sociale, P.IVA e località. I dati del referente non escono mai.
 - Container eseguito come utente non-root.
 
 ## Limiti noti
 
-- **La whitelist è fittizia.** Prima dell'uso reale serve la lista ufficiale approvata da NIU (sales ops + legal), verificata su ATECO 2025.
-- Il parser legge visure PDF con testo selezionabile e righe che contengono "ATECO". Visure scansionate → `VERIFICA MANUALE` (scelta voluta: niente esiti indovinati). Va validato su visure reali anonimizzate dei diversi fornitori (InfoCamere, Telemaco, ecc.).
-- Policy `any_code`: un'azienda è idonea anche solo per un'attività secondaria. È più permissiva; per questo l'esito porta un avviso al sales.
+- **Whitelist ATECO e contatti ABS sono fittizi.** Prima dell'uso reale servono la lista ufficiale NIU, verificata su ATECO 2025, e un accordo con ABS su formato e trattamento dati. Per le ditte individuali, ragione sociale e P.IVA sono dati personali: va verificata la base giuridica GDPR con legal.
+- La lettura delle risposte funziona da file `.eml`. Il collegamento a una casella reale (IMAP/Graph) non è implementato.
+- Visure scansionate → `VERIFICA MANUALE` (niente OCR, niente esiti indovinati).
+- Il tool **non esegue** le azioni della checklist: niente creazione di utenze CRM, prenotazione della formazione o invio dell'email di benvenuto. Le pianifica e prepara i testi.
