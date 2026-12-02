@@ -95,7 +95,8 @@ def update_onboarding_state(card: dict) -> None:
         card["stato_onboarding"] = "PRONTA PER ONBOARDING"
 
 
-def call_ai(prompt: str, max_tokens: int = 3000) -> str:
+def call_ai(prompt: str, max_tokens: int | None = None) -> str:
+    max_tokens = max_tokens or int(os.environ.get("ANTHROPIC_MAX_TOKENS", "8000"))
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         sys.exit("Errore: ANTHROPIC_API_KEY non impostata. Copia .env.example in .env e passala al container "
@@ -113,6 +114,10 @@ def call_ai(prompt: str, max_tokens: int = 3000) -> str:
         sys.exit("Errore: chiave API non valida (401). Controlla ANTHROPIC_API_KEY.")
     except anthropic.APIError as e:  # never echo request headers / key
         sys.exit(f"Errore API Anthropic: {type(e).__name__}: {getattr(e, 'message', str(e))}")
+    if msg.stop_reason == "max_tokens":
+        # Never save a half-written email: fail loudly instead.
+        sys.exit(f"Errore: risposta AI troncata al limite di {max_tokens} token. Nessun file salvato. "
+                 "Aumenta ANTHROPIC_MAX_TOKENS in .env e rilancia.")
     return "".join(block.text for block in msg.content if block.type == "text")
 
 
@@ -216,7 +221,7 @@ def cmd_start(a) -> int:
 
 def cmd_abs_ingest(a) -> int:
     contacts = abs_.load_contacts(a.abs_contacts)
-    ai = None if a.no_ai else (lambda p: call_ai(p, max_tokens=500)) if os.environ.get("ANTHROPIC_API_KEY") else None
+    ai = None if a.no_ai else (lambda p: call_ai(p, max_tokens=1000)) if os.environ.get("ANTHROPIC_API_KEY") else None
     info = abs_.parse_reply(a.reply, contacts["subject_prefix"], ai_call=ai)
     card_file = abs_.find_card_by_request(CARDS, info.request_id)
     if not card_file:
@@ -286,6 +291,7 @@ def cmd_onboard(a) -> int:
     ai_text, added = ck.enforce_mandatory(raw_ai, mandatory)
     if added:
         print(f"Attenzione: l'AI ha omesso gli step obbligatori {', '.join(added)} → aggiunti dal sistema.")
+    ai_text = ck.resolve_relative_dates(ai_text, dealer.get("data_firma_contratto"))
     ai_text, token_ok = ck.insert_resources(ai_text, ck.render_resources(resources, dealer["sales_niu"]))
     if not token_ok:
         print("Attenzione: segnaposto link/contatti non trovato nell'email → blocco aggiunto in fondo.")

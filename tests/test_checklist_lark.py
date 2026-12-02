@@ -104,3 +104,31 @@ def test_missing_steps_inserted_before_email():
     steps = ck.applicable_steps(CFG, card(False))
     text, _ = ck.enforce_mandatory("### CHECKLIST\n- [ ] x\n### EMAIL\nCiao", steps)
     assert text.index("[CONTR-01]") < text.index("### EMAIL")
+
+
+# ---------- dates and truncation ----------
+
+def test_relative_dates_resolved_by_code():
+    ai = ("### CHECKLIST\n- [ ] [CONTR-02] Firma — dealer — G\n- [ ] [ECO-01] Ecobonus — NIU ops — entro G+5\n"
+          "- [ ] [CONTR-01] Invio — NIU sales — entro G-5\n### EMAIL\nFirma il contratto entro G, Ecobonus entro G+5.")
+    out = ck.resolve_relative_dates(ai, "2026-12-15")
+    checklist, email = out.split("### EMAIL")
+    assert "G (15/12/2026)" in checklist and "G+5 (20/12/2026)" in checklist and "G-5 (10/12/2026)" in checklist
+    assert "entro 15/12/2026" in email and "entro 20/12/2026" in email and "G+5" not in email
+    assert "[LARK-01]" in ck.resolve_relative_dates("[LARK-01] x", "2026-12-15")  # IDs untouched
+
+
+def test_truncated_ai_answer_is_never_saved(monkeypatch):
+    import sys, types
+    import pytest
+    class Msg:
+        stop_reason = "max_tokens"
+        content = [types.SimpleNamespace(type="text", text="### CHECKLIST\n- [ ] x\n### EMAIL\nGentile Giulia,\n-")]
+    fake = types.SimpleNamespace(
+        Anthropic=lambda api_key: types.SimpleNamespace(messages=types.SimpleNamespace(create=lambda **k: Msg())),
+        AuthenticationError=type("AE", (Exception,), {}), APIError=type("APIE", (Exception,), {}))
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    with pytest.raises(SystemExit) as e:
+        m.call_ai("prompt")
+    assert "troncata" in str(e.value)

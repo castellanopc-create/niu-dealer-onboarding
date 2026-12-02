@@ -6,6 +6,7 @@ can't be forgotten or rephrased away by the model.
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -105,7 +106,7 @@ def select_resources(cfg_path: Path, card: dict) -> dict:
 def render_resources(res: dict, sales_niu: str) -> str:
     lines = ["**Link utili e guide**"]
     lines += [f"- {t['nome']}: {t['url']} (guida: {t['guida']})" for t in res["tools"]]
-    lines += ["", "**Contatti utili**", f"- Il tuo referente commerciale NIU: {sales_niu}"]
+    lines += ["", "**Contatti utili**", f"- Il suo referente commerciale NIU: {sales_niu}"]
     lines += [f"- {c['ruolo']}: {c['email']} · {c['telefono']}" for c in res["contacts"]]
     return "\n".join(lines)
 
@@ -125,3 +126,26 @@ def unknown_urls(ai_text: str, res: dict, extra_allowed: set[str] = frozenset())
     found = {u.rstrip(".,;") for u in URL_RE.findall(ai_text)}
     found |= {e.rstrip(".") for e in EMAIL_RE.findall(URL_RE.sub(" ", ai_text))}
     return sorted(found - allowed)
+
+
+# ---------- relative deadlines (G = contract signature) -> real dates ----------
+
+REL_DATE_RE = re.compile(r"(?<![\w\[/-])G([+-]\d{1,3})?(?![\w/])")
+
+
+def resolve_relative_dates(ai_text: str, signature_date: str | None) -> str:
+    """Date arithmetic is done by code, not by the model.
+    Checklist: 'G+5' -> 'G+5 (20/12/2026)' (keeps the relative reference for ops).
+    Email:     'G+5' -> '20/12/2026' (the dealer only sees real dates)."""
+    if not signature_date:
+        return ai_text
+    base = date.fromisoformat(signature_date)
+
+    def to_date(m: re.Match) -> str:
+        return (base + timedelta(days=int(m.group(1) or 0))).strftime("%d/%m/%Y")
+
+    idx = ai_text.find("### EMAIL")
+    checklist, email = (ai_text[:idx], ai_text[idx:]) if idx >= 0 else (ai_text, "")
+    checklist = REL_DATE_RE.sub(lambda m: f"{m.group(0)} ({to_date(m)})", checklist)
+    email = REL_DATE_RE.sub(to_date, email)
+    return checklist + email

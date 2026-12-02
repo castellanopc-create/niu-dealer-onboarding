@@ -46,8 +46,13 @@ Per ogni step: azione concreta, responsabile (NIU sales / NIU ops / dealer) e sc
 Usa la sintassi "- [ ]" per ogni step. Gli step obbligatori mantengono l'ID, es. "- [ ] [LARK-01] ...".
 Nell'email al dealer spiega che riceverà un invito Lark come contatto esterno per il gruppo di lavoro con NIU.
 Nell'email cita la firma del contratto come primo passo, se non ancora avvenuta.
-Prima della firma dell'email scrivi su una riga a sé esattamente: [[LINK_E_CONTATTI]]
-(il sistema la sostituirà con link ai tool, guide e contatti ufficiali).
+Nell'email indica le scadenze con la stessa notazione della checklist (es. "entro G+3"), senza spiegarla:
+il sistema la sostituirà con le date reali. Non calcolare date da solo.
+L'email deve terminare ESATTAMENTE così, in quest'ordine:
+1. una riga a sé con il testo [[LINK_E_CONTATTI]] (il sistema la sostituisce con link, guide e contatti ufficiali);
+2. una formula di chiusura;
+3. la firma del sales NIU indicato nei dati.
+Massimo 4 punti nei "prossimi passi". Sii conciso: la checklist è già dettagliata.
 
 ### EMAIL
 Email di benvenuto personalizzata al referente del dealer: oggetto (riga "Oggetto: ..."), saluto con il nome del referente, 3-4 paragrafi brevi, prossimi passi con date relative, firma del sales NIU indicato nei dati.
