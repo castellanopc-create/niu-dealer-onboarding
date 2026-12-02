@@ -1,0 +1,33 @@
+# Dealer-type profiles injected into prompts/onboarding_prompt.md.
+# Add a new type here to adapt the checklist — no code changes required.
+
+concessionario_full:
+  name: "Concessionario completo (vendita + assistenza)"
+  focus:
+    - "Verifica requisiti officina e attrezzatura diagnostica NIU"
+    - "Allestimento showroom con almeno 3 modelli espositivi"
+    - "Abilitazione ordini ricambi e garanzia"
+  training:
+    - "Prodotto e gamma (4h)"
+    - "Tecnico service e diagnostica (8h)"
+    - "Processi garanzia (2h)"
+
+punto_vendita:
+  name: "Punto vendita (solo vendita)"
+  focus:
+    - "Accordo con officina autorizzata di riferimento per l'assistenza"
+    - "Materiali POP e area test-ride"
+  training:
+    - "Prodotto e gamma (4h)"
+    - "Tecniche di vendita e finanziamenti (2h)"
+
+flotte_b2b:
+  name: "Partner flotte B2B (Business Scooter)"
+  focus:
+    - "Configurazione listino e condizioni flotta"
+    - "Processo di consegna multipla e immatricolazione"
+    - "Gestione pratiche incentivi per clienti business, solo se il precheck ATECO lo consente"
+  training:
+    - "Prodotto e gamma (4h)"
+    - "Offerta Business Scooter e TCO (3h)"
+    - "Portale flotte e reportistica (2h)"

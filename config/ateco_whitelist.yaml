@@ -1,0 +1,28 @@
+# ATECO whitelist for "Business Scooter" eligibility (and Ecobonus platform access).
+#
+# !!! PLACEHOLDER — FAKE LIST FOR THE EXAM / PRACTICE COPY ONLY !!!
+# These codes are illustrative. Before any real use, replace this file with the
+# official list approved by NIU (sales ops + legal) and verify each code against
+# the ATECO 2025 classification (in force in the Registro Imprese since 2025;
+# some ATECO 2007 codes were renumbered or split).
+#
+# Matching rule (deterministic, NO AI involved):
+#   - a whitelist entry matches a visura code if it is equal to it OR a prefix
+#     at a dot boundary ("53.20" matches "53.20.00", but "53.2" does not match "53.20").
+#   - policy "any_code": eligible if ANY code on the visura (primary or secondary) matches.
+
+version: "PLACEHOLDER-2026-12"
+classification: "ATECO 2025"
+policy: any_code          # any_code | primary_only
+
+codes:
+  - code: "53.20"
+    label: "Altre attività postali e di corriere (consegne last-mile)"
+  - code: "56.10"
+    label: "Ristoranti e attività di ristorazione mobile (delivery)"
+  - code: "45.40"
+    label: "Commercio, manutenzione e riparazione di motocicli"
+  - code: "77.39"
+    label: "Noleggio di altre macchine e beni materiali (sharing/rental)"
+  - code: "81.21"
+    label: "Pulizia generale di edifici (servizi in mobilità urbana)"

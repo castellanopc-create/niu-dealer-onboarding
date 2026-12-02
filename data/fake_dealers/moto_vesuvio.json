@@ -1,0 +1,10 @@
+{
+  "_note": "DATI FITTIZI - SOLO TEST",
+  "ragione_sociale": "Moto Elettriche Vesuvio S.n.c. (FITTIZIA)",
+  "partita_iva": "IT00000000002",
+  "citta": "Napoli (fittizia)",
+  "tipo_dealer": "concessionario_full",
+  "referente": {"nome": "Salvatore", "cognome": "Demo", "email": "s.demo@example.invalid"},
+  "sales_niu": "Marco Prova",
+  "data_firma_contratto": "2027-01-08"
+}

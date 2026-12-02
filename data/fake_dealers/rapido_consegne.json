@@ -1,0 +1,10 @@
+{
+  "_note": "DATI FITTIZI - SOLO TEST",
+  "ragione_sociale": "Rapido Consegne Navigli S.r.l. (FITTIZIA)",
+  "partita_iva": "IT00000000001",
+  "citta": "Milano (fittizia)",
+  "tipo_dealer": "flotte_b2b",
+  "referente": {"nome": "Giulia", "cognome": "Esempio", "email": "giulia.esempio@example.invalid"},
+  "sales_niu": "Marco Prova",
+  "data_firma_contratto": "2026-12-15"
+}

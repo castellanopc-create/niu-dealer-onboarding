@@ -1,0 +1,10 @@
+{
+  "_note": "DATI FITTIZI - SOLO TEST",
+  "ragione_sociale": "Studio Contabile Adige S.a.s. (FITTIZIA)",
+  "partita_iva": "IT00000000003",
+  "citta": "Verona (fittizia)",
+  "tipo_dealer": "punto_vendita",
+  "referente": {"nome": "Luca", "cognome": "Campione", "email": "luca.campione@example.invalid"},
+  "sales_niu": "Anna Test",
+  "data_firma_contratto": "2027-01-20"
+}

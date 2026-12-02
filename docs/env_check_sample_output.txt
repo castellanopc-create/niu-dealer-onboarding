@@ -1,0 +1,17 @@
+NIU dealer onboarding · environment check
+
+[OK  ] Python >= 3.10                   3.13.18
+[OK  ] package anthropic                installed 2.16.0, pinned 2.16.0
+[OK  ] package pypdf                    installed 7.2.0, pinned 7.2.0
+[OK  ] package PyYAML                   installed 6.0.4, pinned 6.0.4
+[WARN] ANTHROPIC_API_KEY                not set → only --dry-run / --precheck-only will work
+[OK  ] ANTHROPIC_MODEL                  default claude-sonnet-4-5
+[OK  ] .env git-ignored                 yes
+[OK  ] file config/ateco_whitelist.yaml present
+[OK  ] file prompts/onboarding_prompt.md present
+[OK  ] file prompts/dealer_types.yaml   present
+[OK  ] whitelist parse                  5 codes, version PLACEHOLDER-2026-12, policy any_code
+[WARN] whitelist is official            PLACEHOLDER list — replace before real use
+[OK  ] precheck smoke test              sample visura → IDONEO
+
+RESULT: READY
