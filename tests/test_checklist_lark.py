@@ -113,8 +113,8 @@ def test_relative_dates_resolved_by_code():
           "- [ ] [CONTR-01] Invio — NIU sales — entro G-5\n### EMAIL\nFirma il contratto entro G, Ecobonus entro G+5.")
     out = ck.resolve_relative_dates(ai, "2026-12-15")
     checklist, email = out.split("### EMAIL")
-    assert "G (15/12/2026)" in checklist and "G+5 (20/12/2026)" in checklist and "G-5 (10/12/2026)" in checklist
-    assert "entro 15/12/2026" in email and "entro 20/12/2026" in email and "G+5" not in email
+    assert "G (15/12/2026)" in checklist and "G+5 (21/12/2026)" in checklist and "G-5 (10/12/2026)" in checklist
+    assert "entro 15/12/2026" in email and "entro 21/12/2026" in email and "G+5" not in email
     assert "[LARK-01]" in ck.resolve_relative_dates("[LARK-01] x", "2026-12-15")  # IDs untouched
 
 
@@ -132,3 +132,24 @@ def test_truncated_ai_answer_is_never_saved(monkeypatch):
     with pytest.raises(SystemExit) as e:
         m.call_ai("prompt")
     assert "troncata" in str(e.value)
+
+
+def test_deadlines_skip_weekends_and_italian_holidays():
+    out = ck.resolve_relative_dates("### CHECKLIST\nentro G+5\nentro G+10\nentro G+17\nentro G-3\nfirma G", "2026-12-15")
+    assert "G+5 (21/12/2026)" in out    # 20/12 is Sunday -> Monday
+    assert "G+10 (28/12/2026)" in out   # 25/12 Christmas, 26/12 Santo Stefano, 27/12 Sunday -> Monday
+    assert "G+17 (04/01/2027)" in out   # 01/01 holiday, 2-3/01 weekend -> Monday
+    assert "G-3 (11/12/2026)" in out    # 12/12 Saturday -> moved BACK to Friday (stays before signature)
+    assert "firma G (15/12/2026)" in out
+
+
+def test_easter_monday_is_a_holiday():
+    from datetime import date
+    assert ck.easter_sunday(2027) == date(2027, 3, 28)
+    assert not ck.is_working_day(date(2027, 3, 29))
+
+
+def test_dealer_type_focus_has_no_customer_ateco_check():
+    import yaml
+    text = yaml.safe_dump(yaml.safe_load((ROOT / "prompts" / "dealer_types.yaml").read_text()), allow_unicode=True)
+    assert "precheck ATECO" not in text

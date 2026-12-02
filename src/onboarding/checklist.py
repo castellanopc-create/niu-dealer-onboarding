@@ -142,10 +142,47 @@ def resolve_relative_dates(ai_text: str, signature_date: str | None) -> str:
     base = date.fromisoformat(signature_date)
 
     def to_date(m: re.Match) -> str:
-        return (base + timedelta(days=int(m.group(1) or 0))).strftime("%d/%m/%Y")
+        offset = int(m.group(1) or 0)
+        d = base + timedelta(days=offset)
+        if offset:  # G itself is the agreed signature date: never moved
+            d = shift_to_working_day(d, forward=offset > 0)
+        return d.strftime("%d/%m/%Y")
 
     idx = ai_text.find("### EMAIL")
     checklist, email = (ai_text[:idx], ai_text[idx:]) if idx >= 0 else (ai_text, "")
     checklist = REL_DATE_RE.sub(lambda m: f"{m.group(0)} ({to_date(m)})", checklist)
     email = REL_DATE_RE.sub(to_date, email)
     return checklist + email
+
+
+# ---------- Italian working days ----------
+
+FIXED_HOLIDAYS = {(1, 1), (6, 1), (25, 4), (1, 5), (2, 6), (15, 8), (1, 11), (8, 12), (25, 12), (26, 12)}
+
+
+def easter_sunday(year: int) -> date:
+    """Anonymous Gregorian algorithm."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = (h + l - 7 * m + 114) % 31 + 1
+    return date(year, month, day)
+
+
+def is_working_day(d: date) -> bool:
+    if d.weekday() >= 5 or (d.day, d.month) in FIXED_HOLIDAYS:
+        return False
+    return d != easter_sunday(d.year) + timedelta(days=1)  # Pasquetta
+
+
+def shift_to_working_day(d: date, forward: bool = True) -> date:
+    step = timedelta(days=1 if forward else -1)
+    while not is_working_day(d):
+        d += step
+    return d

@@ -26,7 +26,7 @@ Tool locale (Docker) per l'onboarding dei nuovi dealer NIU in Italia. La **sched
 | Richiesta creazione gruppo Lark | codice (`config/lark.yaml`) | nome gruppo e membri secondo convenzione, senza dati creditizi |
 | Firma contratto (CONTR-01..03) | codice (`config/checklist_mandatory.yaml`) | sempre presenti; G = data firma |
 | Link ai tool, guide, contatti utili | codice (`config/resources.yaml`) | filtrati per tipo dealer ed Ecobonus; inseriti nell'email al posto di `[[LINK_E_CONTATTI]]`. URL/email scritti dall'AI e non in config vengono segnalati nel report |
-| Date delle scadenze | codice | l'AI scrive `G+n` (G = firma contratto); il codice lo converte in date reali: nell'email solo la data, nella checklist `G+5 (20/12/2026)` |
+| Date delle scadenze | codice | l'AI scrive `G+n` (G = firma contratto); il codice lo converte in date reali, spostando weekend e festivi italiani (Pasquetta inclusa) al primo giorno lavorativo utile: nell'email solo la data, nella checklist `G+5 (21/12/2026)` |
 | Risposta AI incompleta | codice | se la risposta viene troncata al limite di token, il tool si ferma e non salva nulla |
 | Testo di checklist ed email | AI | è il compito in cui l'AI dà valore |
 
@@ -85,7 +85,7 @@ I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI h
 ├── data/fake_visure/*.pdf         # 4 visure fittizie
 ├── scripts/make_fake_visure.py    # rigenera le visure
 ├── scripts/make_fake_abs_reply.py # simula una risposta ABS (positivo|limiti|negativo|testo_libero)
-├── tests/                         # 32 test pytest (precheck, ABS, contratto, Lark, link/contatti, end-to-end con AI simulata)
+├── tests/                         # 35 test pytest (precheck, ABS, contratto, Lark, link/contatti, end-to-end con AI simulata)
 ├── env_check.py  docs/env_check_sample_output.txt
 ├── requirements.txt (pinnate)  requirements-dev.txt
 └── Dockerfile  .dockerignore  .env.example  .gitignore

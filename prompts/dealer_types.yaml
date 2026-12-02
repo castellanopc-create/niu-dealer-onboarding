@@ -26,7 +26,7 @@ flotte_b2b:
   focus:
     - "Configurazione listino e condizioni flotta"
     - "Processo di consegna multipla e immatricolazione"
-    - "Gestione pratiche incentivi per clienti business, solo se il precheck ATECO lo consente"
+    - "Se il dealer ha accesso alla piattaforma Ecobonus: come gestire sulla piattaforma le pratiche incentivi dei propri clienti"
   training:
     - "Prodotto e gamma (4h)"
     - "Offerta Business Scooter e TCO (3h)"
