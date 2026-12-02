@@ -45,11 +45,15 @@ Una checklist numerata di onboarding (12-18 step) in ordine cronologico, raggrup
 Per ogni step: azione concreta, responsabile (NIU sales / NIU ops / dealer) e scadenza relativa (es. "entro G+5" dove G = firma contratto).
 Usa la sintassi "- [ ]" per ogni step. Gli step obbligatori mantengono l'ID, es. "- [ ] [LARK-01] ...".
 Nell'email al dealer spiega che riceverà un invito Lark come contatto esterno per il gruppo di lavoro con NIU.
+Nell'email cita la firma del contratto come primo passo, se non ancora avvenuta.
+Prima della firma dell'email scrivi su una riga a sé esattamente: [[LINK_E_CONTATTI]]
+(il sistema la sostituirà con link ai tool, guide e contatti ufficiali).
 
 ### EMAIL
 Email di benvenuto personalizzata al referente del dealer: oggetto (riga "Oggetto: ..."), saluto con il nome del referente, 3-4 paragrafi brevi, prossimi passi con date relative, firma del sales NIU indicato nei dati.
 
 ## Regole
 - Usa solo le informazioni fornite: non inventare numeri di telefono, URL, prezzi o condizioni commerciali. Se manca un dato, scrivi "[da completare]".
+- NON scrivere link, indirizzi email o telefoni NIU: li inserisce il sistema al posto di [[LINK_E_CONTATTI]].
 - Non menzionare la piattaforma Ecobonus se l'istruzione Ecobonus sopra dice di non farlo.
 - Non includere mai dati di altri dealer.

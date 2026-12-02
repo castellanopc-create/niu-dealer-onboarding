@@ -2,9 +2,31 @@
 # Il prompt li impone con il loro ID; dopo la generazione il codice verifica che ogni ID
 # compaia nell'output e, se manca, lo aggiunge in coda ("aggiunti dal sistema").
 #
+# G = data firma contratto (step con G-n avvengono prima della firma)
 # condizione: always | ecobonus (solo se precheck ATECO = IDONEO) | credit_ok (credito non negativo)
 
 steps:
+  - id: CONTR-01
+    fase: "1. Compliance e documenti"
+    testo: "Preparare e inviare il contratto dealer per firma elettronica (solo dopo esito ABS non negativo)"
+    responsabile: "NIU sales"
+    scadenza: "G-5"
+    condizione: always
+
+  - id: CONTR-02
+    fase: "1. Compliance e documenti"
+    testo: "Firmare il contratto dealer"
+    responsabile: "dealer"
+    scadenza: "G"
+    condizione: always
+
+  - id: CONTR-03
+    fase: "1. Compliance e documenti"
+    testo: "Controfirmare il contratto e archiviarlo nel CRM"
+    responsabile: "NIU ops"
+    scadenza: "G+1"
+    condizione: always
+
   - id: LARK-01
     fase: "2. Accessi CRM e sistemi"
     testo: "Inviare richiesta di creazione gruppo Lark esterno del dealer (template generato dal tool)"

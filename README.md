@@ -24,6 +24,8 @@ Tool locale (Docker) per l'onboarding dei nuovi dealer NIU in Italia. La **sched
 | Blocco onboarding se credito negativo | codice | serve approvazione umana tracciata (`--override-reason`) |
 | Step obbligatori (registrazione Lark, gruppo Lark, Ecobonus) | codice (`config/checklist_mandatory.yaml`) | se l'AI li omette, il sistema li aggiunge e lo registra nella scheda |
 | Richiesta creazione gruppo Lark | codice (`config/lark.yaml`) | nome gruppo e membri secondo convenzione, senza dati creditizi |
+| Firma contratto (CONTR-01..03) | codice (`config/checklist_mandatory.yaml`) | sempre presenti; G = data firma |
+| Link ai tool, guide, contatti utili | codice (`config/resources.yaml`) | filtrati per tipo dealer ed Ecobonus; inseriti nell'email al posto di `[[LINK_E_CONTATTI]]`. URL/email scritti dall'AI e non in config vengono segnalati nel report |
 | Testo di checklist ed email | AI | è il compito in cui l'AI dà valore |
 
 L'AI interviene sui dati ABS **solo come ripiego**, quando ABS risponde a testo libero anziché col modulo. In quel caso l'output dell'AI viene validato (esito ammesso solo tra 3 valori, fido in un intervallo plausibile) e la scheda resta in `DA VERIFICARE`. Il testo dell'email ABS è trattato come dato non affidabile: un'eventuale "istruzione" nascosta non può far approvare nulla.
@@ -41,6 +43,14 @@ Il match funziona per prefisso, fermandosi ai punti: `53.20` accetta `53.20.00` 
 ### Stati della scheda dealer
 
 `IN ATTESA RISPOSTA ABS` → `PRONTA PER ONBOARDING` / `DA VERIFICARE` / `BLOCCATA – CREDITO NEGATIVO` → `ONBOARDING GENERATO`
+
+### Contratto, link e contatti
+
+- **CONTR-01** (NIU sales, G-5): invio del contratto per firma elettronica, solo dopo esito ABS non negativo. **CONTR-02** (dealer, G): firma. **CONTR-03** (NIU ops, G+1): controfirma e archiviazione nel CRM.
+- L'email di benvenuto contiene un blocco **Link utili e guide** e un blocco **Contatti utili** presi da `config/resources.yaml`:
+  - tutti i dealer ricevono portale dealer/CRM, Lark, formazione e materiali brand;
+  - in più: ricambi e garanzie solo per il concessionario completo, portale flotte solo per i partner B2B, piattaforma e supporto Ecobonus solo se idoneo.
+- L'AI ha l'istruzione di non scrivere link, email o telefoni. Se lo fa comunque, il report li segnala da rimuovere prima dell'invio, e la scheda dealer li registra in `risorse_inviate.link_non_autorizzati_ai`.
 
 ### Lark
 
@@ -63,7 +73,8 @@ I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI h
 ├── config/
 │   ├── ateco_whitelist.yaml       # PLACEHOLDER: sostituire con lista ufficiale NIU
 │   ├── abs_contacts.yaml          # contatti ABS fittizi (.invalid)
-│   ├── checklist_mandatory.yaml   # step obbligatori con ID e condizioni
+│   ├── checklist_mandatory.yaml   # step obbligatori (contratto, Lark, Ecobonus)
+│   ├── resources.yaml             # link tool + guide + contatti (fittizi) per tipo dealer
 │   └── lark.yaml                  # convenzione gruppo Lark, membri interni, destinatario
 ├── prompts/
 │   ├── onboarding_prompt.md       # template riutilizzabile ($variabili documentate in testa)
@@ -72,7 +83,7 @@ I dati creditizi sono a **uso interno**: compaiono nel report per NIU, ma l'AI h
 ├── data/fake_visure/*.pdf         # 4 visure fittizie
 ├── scripts/make_fake_visure.py    # rigenera le visure
 ├── scripts/make_fake_abs_reply.py # simula una risposta ABS (positivo|limiti|negativo|testo_libero)
-├── tests/                         # 24 test pytest (precheck, ABS, Lark, end-to-end con AI simulata)
+├── tests/                         # 30 test pytest (precheck, ABS, contratto, Lark, link/contatti, end-to-end con AI simulata)
 ├── env_check.py  docs/env_check_sample_output.txt
 ├── requirements.txt (pinnate)  requirements-dev.txt
 └── Dockerfile  .dockerignore  .env.example  .gitignore
@@ -120,6 +131,7 @@ Invio reale (solo fuori dall'esame, con contatti e accordi ABS reali): `EMAIL_MO
 - **Struttura checklist/email** → `prompts/onboarding_prompt.md`.
 - **Regole ATECO** → `config/ateco_whitelist.yaml`, anche per passare a `policy: primary_only`.
 - **Regole credito** → `CREDIT_INSTRUCTIONS` in `main.py`.
+- **Link, guide, contatti** → `config/resources.yaml` (`tipi`, `condizione`).
 - **Nuovo step obbligatorio** → nuova voce in `config/checklist_mandatory.yaml` (`condizione`: always | ecobonus | credit_ok).
 
 ## Sicurezza e dati
@@ -130,7 +142,9 @@ Invio reale (solo fuori dall'esame, con contatti e accordi ABS reali): `EMAIL_MO
 
 ## Limiti noti
 
+- **Link, guide e contatti in `resources.yaml` sono fittizi** (domini `.invalid`, telefoni `000`): vanno sostituiti con quelli ufficiali.
 - **Whitelist ATECO e contatti ABS sono fittizi.** Prima dell'uso reale servono la lista ufficiale NIU, verificata su ATECO 2025, e un accordo con ABS su formato e trattamento dati. Per le ditte individuali, ragione sociale e P.IVA sono dati personali: va verificata la base giuridica GDPR con legal.
 - La lettura delle risposte funziona da file `.eml`. Il collegamento a una casella reale (IMAP/Graph) non è implementato.
 - Visure scansionate → `VERIFICA MANUALE` (niente OCR, niente esiti indovinati).
+- Il tool **non invia** il contratto in firma elettronica (nessuna integrazione con servizi di firma): lo pianifica come step.
 - Il tool **non crea** il gruppo Lark e non registra il contatto esterno: prepara la richiesta per chi gestisce Lark. Lo stesso vale per utenze CRM, formazione ed email di benvenuto: il tool li pianifica e prepara i testi.

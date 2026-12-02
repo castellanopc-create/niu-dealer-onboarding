@@ -11,6 +11,7 @@ NIU dealer onboarding · environment check
 [OK  ] file config/abs_contacts.yaml    present
 [OK  ] file config/lark.yaml            present
 [OK  ] file config/checklist_mandatory.yaml present
+[OK  ] file config/resources.yaml       present
 [OK  ] file config/ateco_whitelist.yaml present
 [OK  ] file prompts/onboarding_prompt.md present
 [OK  ] file prompts/dealer_types.yaml   present

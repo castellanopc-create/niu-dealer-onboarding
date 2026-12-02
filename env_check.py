@@ -65,7 +65,7 @@ def main() -> int:
         check("EMAIL_MODE", smtp_ok, "smtp (REAL emails to ABS!)" + ("" if smtp_ok else " — SMTP_* vars missing"))
     else:
         check("EMAIL_MODE", mode == "outbox", f"{mode} → ABS requests saved as .eml, nothing is sent")
-    for rel in ("config/abs_contacts.yaml", "config/lark.yaml", "config/checklist_mandatory.yaml", "config/ateco_whitelist.yaml", "prompts/onboarding_prompt.md", "prompts/dealer_types.yaml"):
+    for rel in ("config/abs_contacts.yaml", "config/lark.yaml", "config/checklist_mandatory.yaml", "config/resources.yaml", "config/ateco_whitelist.yaml", "prompts/onboarding_prompt.md", "prompts/dealer_types.yaml"):
         check(f"file {rel}", (ROOT / rel).exists(), "present" if (ROOT / rel).exists() else "missing")
 
     try:

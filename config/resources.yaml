@@ -1,0 +1,74 @@
+# Link a tool, guide e contatti utili inseriti nell'email di benvenuto DAL CODICE (mai dall'AI).
+# !!! TUTTI FITTIZI: domini .invalid, telefoni 000. Sostituire con i valori ufficiali NIU. !!!
+#
+# tipi: lista di tipi dealer (vedi prompts/dealer_types.yaml) oppure [all]
+# condizione: always | ecobonus (solo se precheck ATECO = IDONEO)
+
+tools:
+  - nome: "Portale dealer / CRM NIU"
+    url: "https://dealer.niu-it.example.invalid"
+    guida: "https://docs.niu-it.example.invalid/guide/portale-dealer"
+    tipi: [all]
+    condizione: always
+  - nome: "Lark – gruppo di lavoro con NIU"
+    url: "https://www.larksuite.com"
+    guida: "https://docs.niu-it.example.invalid/guide/lark-contatto-esterno"
+    tipi: [all]
+    condizione: always
+  - nome: "Piattaforma formazione"
+    url: "https://academy.niu-it.example.invalid"
+    guida: "https://docs.niu-it.example.invalid/guide/academy"
+    tipi: [all]
+    condizione: always
+  - nome: "Materiali brand e POP"
+    url: "https://brand.niu-it.example.invalid"
+    guida: "https://docs.niu-it.example.invalid/guide/brand-kit"
+    tipi: [all]
+    condizione: always
+  - nome: "Portale ricambi e garanzie"
+    url: "https://parts.niu-it.example.invalid"
+    guida: "https://docs.niu-it.example.invalid/guide/ricambi-garanzie"
+    tipi: [concessionario_full]
+    condizione: always
+  - nome: "Portale flotte"
+    url: "https://fleet.niu-it.example.invalid"
+    guida: "https://docs.niu-it.example.invalid/guide/portale-flotte"
+    tipi: [flotte_b2b]
+    condizione: always
+  - nome: "Piattaforma Ecobonus"
+    url: "https://ecobonus.niu-it.example.invalid"
+    guida: "https://docs.niu-it.example.invalid/guide/ecobonus"
+    tipi: [all]
+    condizione: ecobonus
+
+contacts:
+  - ruolo: "Dealer support (accessi, onboarding)"
+    email: "dealer.support@niu-it.example.invalid"
+    telefono: "+39 000 0000001"
+    tipi: [all]
+    condizione: always
+  - ruolo: "Assistenza tecnica e post-vendita"
+    email: "service@niu-it.example.invalid"
+    telefono: "+39 000 0000002"
+    tipi: [concessionario_full]
+    condizione: always
+  - ruolo: "Ordini e logistica"
+    email: "ordini@niu-it.example.invalid"
+    telefono: "+39 000 0000003"
+    tipi: [all]
+    condizione: always
+  - ruolo: "Amministrazione (fatture, pagamenti)"
+    email: "amministrazione@niu-it.example.invalid"
+    telefono: "+39 000 0000004"
+    tipi: [all]
+    condizione: always
+  - ruolo: "Business Scooter e flotte"
+    email: "fleet@niu-it.example.invalid"
+    telefono: "+39 000 0000005"
+    tipi: [flotte_b2b]
+    condizione: always
+  - ruolo: "Supporto Ecobonus"
+    email: "ecobonus@niu-it.example.invalid"
+    telefono: "+39 000 0000006"
+    tipi: [all]
+    condizione: ecobonus

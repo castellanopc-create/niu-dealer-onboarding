@@ -35,9 +35,12 @@ def enforce_mandatory(ai_text: str, steps: list[dict]) -> tuple[str, list[str]]:
     missing = [s for s in steps if f"[{s['id']}]" not in ai_text]
     if not missing:
         return ai_text, []
-    block = "\n\n#### Step obbligatori aggiunti dal sistema (non presenti nell'output AI)\n" + "\n".join(
-        f"- [ ] [{s['id']}] {s['testo']} — {s['responsabile']} — {s['scadenza']}" for s in missing)
-    return ai_text + block, [s["id"] for s in missing]
+    block = "#### Step obbligatori aggiunti dal sistema (non presenti nell'output AI)\n" + "\n".join(
+        f"- [ ] [{s['id']}] {s['testo']} — {s['responsabile']} — {s['scadenza']}" for s in missing) + "\n\n"
+    # keep them inside the checklist, i.e. before the EMAIL section when there is one
+    idx = ai_text.find("### EMAIL")
+    text = ai_text[:idx] + block + ai_text[idx:] if idx >= 0 else ai_text + "\n\n" + block
+    return text, [s["id"] for s in missing]
 
 
 # ---------- Lark group request ----------
@@ -76,3 +79,49 @@ def build_lark_request(dealer: dict, cfg: dict, sender: dict) -> EmailMessage:
         "Grazie,\nNIU Italia – Dealer Onboarding\n\n[MESSAGGIO DI TEST – DATI FITTIZI]\n"
     )
     return msg
+
+
+# ---------- links, guides and contacts (config-driven) ----------
+
+RESOURCES_TOKEN = "[[LINK_E_CONTATTI]]"
+URL_RE = re.compile(r"https?://[^\s)>\]]+")
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _applies(item: dict, dealer_type: str, ecobonus: bool) -> bool:
+    tipi = item.get("tipi", ["all"])
+    cond_ok = {"always": True, "ecobonus": ecobonus}.get(item.get("condizione", "always"), False)
+    return cond_ok and ("all" in tipi or dealer_type in tipi)
+
+
+def select_resources(cfg_path: Path, card: dict) -> dict:
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    dtype = card["anagrafica"]["tipo_dealer"]
+    eco = card["precheck_ateco"]["accesso_ecobonus"]
+    return {"tools": [t for t in cfg["tools"] if _applies(t, dtype, eco)],
+            "contacts": [c for c in cfg["contacts"] if _applies(c, dtype, eco)]}
+
+
+def render_resources(res: dict, sales_niu: str) -> str:
+    lines = ["**Link utili e guide**"]
+    lines += [f"- {t['nome']}: {t['url']} (guida: {t['guida']})" for t in res["tools"]]
+    lines += ["", "**Contatti utili**", f"- Il tuo referente commerciale NIU: {sales_niu}"]
+    lines += [f"- {c['ruolo']}: {c['email']} · {c['telefono']}" for c in res["contacts"]]
+    return "\n".join(lines)
+
+
+def insert_resources(ai_text: str, block: str) -> tuple[str, bool]:
+    """Replace the token the AI was told to place before the signature; append if missing.
+    Returns (text, token_found)."""
+    if RESOURCES_TOKEN in ai_text:
+        return ai_text.replace(RESOURCES_TOKEN, "\n" + block + "\n", 1).replace(RESOURCES_TOKEN, ""), True
+    return ai_text + "\n\n" + block, False
+
+
+def unknown_urls(ai_text: str, res: dict, extra_allowed: set[str] = frozenset()) -> list[str]:
+    """URLs/emails the AI wrote on its own (not from config): to be flagged, never trusted."""
+    allowed = ({t["url"] for t in res["tools"]} | {t["guida"] for t in res["tools"]}
+               | {c["email"] for c in res["contacts"]} | set(extra_allowed))
+    found = {u.rstrip(".,;") for u in URL_RE.findall(ai_text)}
+    found |= {e.rstrip(".") for e in EMAIL_RE.findall(URL_RE.sub(" ", ai_text))}
+    return sorted(found - allowed)

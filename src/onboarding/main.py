@@ -280,9 +280,19 @@ def cmd_onboard(a) -> int:
         return 0
 
     print("Generazione checklist ed email via API...")
-    ai_text, added = ck.enforce_mandatory(call_ai(prompt), mandatory)
+    raw_ai = call_ai(prompt)
+    resources = ck.select_resources(a.resources, card)
+    stray_urls = ck.unknown_urls(raw_ai, resources, {dealer["referente"].get("email", "")})   # checked BEFORE inserting the official links
+    ai_text, added = ck.enforce_mandatory(raw_ai, mandatory)
     if added:
         print(f"Attenzione: l'AI ha omesso gli step obbligatori {', '.join(added)} → aggiunti dal sistema.")
+    ai_text, token_ok = ck.insert_resources(ai_text, ck.render_resources(resources, dealer["sales_niu"]))
+    if not token_ok:
+        print("Attenzione: segnaposto link/contatti non trovato nell'email → blocco aggiunto in fondo.")
+    if stray_urls:
+        print(f"ATTENZIONE: l'AI ha scritto link/email non presenti in config: {', '.join(stray_urls)} → da rimuovere.")
+        ai_text += ("\n\n> ⚠️ Link/email scritti dall'AI e NON presenti in config/resources.yaml (rimuovere prima "
+                    "dell'invio): " + ", ".join(stray_urls))
     OUT.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "_", dealer["ragione_sociale"].lower()).strip("_")[:50]
     out = OUT / f"{date.today().isoformat()}_{slug}.md"
@@ -297,6 +307,9 @@ def cmd_onboard(a) -> int:
         encoding="utf-8",
     )
     card["step_obbligatori"] = {"previsti": [m["id"] for m in mandatory], "aggiunti_dal_sistema": added}
+    card["risorse_inviate"] = {"tool": [t["nome"] for t in resources["tools"]],
+                               "contatti": [c["ruolo"] for c in resources["contacts"]],
+                               "link_non_autorizzati_ai": stray_urls}
     card["stato_onboarding"] = "ONBOARDING GENERATO"
     card["output"] = f"output/{out.name}"
     abs_.save_card(path, card)
@@ -320,6 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dealer-types", type=Path, default=ROOT / "prompts" / "dealer_types.yaml")
     p.add_argument("--mandatory-steps", type=Path, default=ROOT / "config" / "checklist_mandatory.yaml")
     p.add_argument("--lark-config", type=Path, default=ROOT / "config" / "lark.yaml")
+    p.add_argument("--resources", type=Path, default=ROOT / "config" / "resources.yaml")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("precheck", help="solo precheck ATECO")

@@ -17,14 +17,14 @@ def card(ecobonus: bool) -> dict:
 
 
 def test_lark_steps_always_ecobonus_only_if_eligible():
-    assert {s["id"] for s in ck.applicable_steps(CFG, card(False))} == {"LARK-01", "LARK-02", "LARK-03"}
+    assert {s["id"] for s in ck.applicable_steps(CFG, card(False))} == {"CONTR-01", "CONTR-02", "CONTR-03", "LARK-01", "LARK-02", "LARK-03"}
     assert "ECO-01" in {s["id"] for s in ck.applicable_steps(CFG, card(True))}
 
 
 def test_missing_mandatory_steps_are_appended():
     steps = ck.applicable_steps(CFG, card(True))
     text, added = ck.enforce_mandatory("### CHECKLIST\n- [ ] [LARK-01] richiesta gruppo", steps)
-    assert added == ["LARK-02", "LARK-03", "ECO-01"]
+    assert added == ["CONTR-01", "CONTR-02", "CONTR-03", "LARK-02", "LARK-03", "ECO-01"]
     assert all(f"[{i}]" in text for i in added)
 
 
@@ -48,8 +48,59 @@ def test_end_to_end_with_stubbed_ai(tmp_path, monkeypatch):
     assert m.main(["onboard", "--dealer", dealer]) == 0
     saved = json.loads((tmp_path / "schede" / "IT00000000001.json").read_text())
     assert saved["lark"]["stato"] == "RICHIESTA INVIATA"
-    assert saved["step_obbligatori"]["aggiunti_dal_sistema"] == ["LARK-02", "LARK-03", "ECO-01"]
+    assert saved["step_obbligatori"]["aggiunti_dal_sistema"] == ["CONTR-01", "CONTR-02", "CONTR-03", "LARK-02", "LARK-03", "ECO-01"]
+    assert "Portale flotte" in saved["risorse_inviate"]["tool"]
     assert len(list((tmp_path / "outbox").glob("NIU-LARK-REQ-*.eml"))) == 1
     # second run must not send a second Lark request
     m.main(["onboard", "--dealer", dealer])
     assert len(list((tmp_path / "outbox").glob("NIU-LARK-REQ-*.eml"))) == 1
+
+
+# ---------- contract, links, contacts ----------
+RES = ROOT / "config" / "resources.yaml"
+
+
+def full_card(dtype: str, eco: bool) -> dict:
+    return {"anagrafica": {"tipo_dealer": dtype}, "precheck_ateco": {"accesso_ecobonus": eco}, "abs": {"credito": None}}
+
+
+def test_contract_steps_always_present_and_first():
+    ids = [s["id"] for s in ck.applicable_steps(CFG, card(False))]
+    assert ids[:3] == ["CONTR-01", "CONTR-02", "CONTR-03"]
+
+
+def test_resources_filtered_by_type_and_ecobonus():
+    r = ck.select_resources(RES, full_card("punto_vendita", False))
+    names = {t["nome"] for t in r["tools"]}
+    assert "Piattaforma Ecobonus" not in names and "Portale ricambi e garanzie" not in names
+    assert "Supporto Ecobonus" not in {c["ruolo"] for c in r["contacts"]}
+    r = ck.select_resources(RES, full_card("flotte_b2b", True))
+    assert {"Piattaforma Ecobonus", "Portale flotte"} <= {t["nome"] for t in r["tools"]}
+
+
+def test_all_configured_links_are_https_and_have_guide():
+    import yaml
+    cfg = yaml.safe_load(RES.read_text())
+    assert all(t["url"].startswith("https://") and t["guida"].startswith("https://") for t in cfg["tools"])
+
+
+def test_resources_replace_token_or_append():
+    block = ck.render_resources(ck.select_resources(RES, full_card("flotte_b2b", True)), "Marco Prova")
+    text, ok = ck.insert_resources("Ciao\n[[LINK_E_CONTATTI]]\nFirma: Marco", block)
+    assert ok and "[[LINK_E_CONTATTI]]" not in text
+    assert text.index("Portale flotte") < text.index("Firma: Marco")  # links before the signature
+    text, ok = ck.insert_resources("Ciao", block)
+    assert not ok and text.endswith(block)
+
+
+def test_invented_links_and_emails_are_flagged():
+    res = ck.select_resources(RES, full_card("flotte_b2b", True))
+    ai = "Vai su https://www.niu-fake-sito.it/login o scrivi a info@niu-inventato.it; referente g@example.invalid"
+    assert ck.unknown_urls(ai, res, {"g@example.invalid"}) == ["https://www.niu-fake-sito.it/login", "info@niu-inventato.it"]
+    assert ck.unknown_urls("https://fleet.niu-it.example.invalid", res) == []
+
+
+def test_missing_steps_inserted_before_email():
+    steps = ck.applicable_steps(CFG, card(False))
+    text, _ = ck.enforce_mandatory("### CHECKLIST\n- [ ] x\n### EMAIL\nCiao", steps)
+    assert text.index("[CONTR-01]") < text.index("### EMAIL")
