@@ -99,7 +99,22 @@ docker run --rm --env-file .env --entrypoint python niu-onboarding env_check.py 
 
 Senza Docker: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt && export PYTHONPATH=src && pytest -q`
 
-## Uso (demo completa con dati fittizi)
+## Demo in un comando
+
+```bash
+cp .env.example .env              # inserisci ANTHROPIC_API_KEY
+bash scripts/run_demo.sh          # build Docker, env check con ping, flusso completo, evidenze in docs/
+bash scripts/publish_github.sh    # crea il repo GitHub (privato di default) e fa push
+```
+
+`run_demo.sh` esegue due casi:
+
+- un dealer idoneo con credito positivo, che porta a checklist ed email (`docs/sample_run_idoneo.md`);
+- un dealer con credito negativo, il cui onboarding viene bloccato (`docs/sample_run_bloccato.txt`).
+
+`publish_github.sh` rifiuta di pubblicare se trova `.env`, `data/real/` o una chiave API tra i file tracciati.
+
+## Uso passo per passo (dati fittizi)
 
 Montare sempre `output/`, che contiene schede, outbox e report:
 
